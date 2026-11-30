@@ -113,14 +113,47 @@ class ProbePanel {
             return;
         }
         if (kind === 'apply') {
-            this.say('Saving...');
-            const result = await this.service.applySignals(message.signals || []);
-            if (!result || result.ok !== true) {
-                this.say(`Save failed: ${(result && (result.reason || result.error)) || 'unknown'}`);
+            const incoming = message.signals || [];
+            // message.append === true  -> 追加（Append to list 按钮）
+            // 否则保持旧的"整体替换"语义（向后兼容脚本/其它调用方）。
+            if (message.append !== true) {
+                this.say('Saving...');
+                if (!incoming.length) {
+                    this.say('Refusing to empty the list (that would delete the watcher)');
+                    return;
+                }
+                const replaced = await this.service.applySignals(incoming);
+                if (!replaced || replaced.ok !== true) {
+                    this.say(`Save failed: ${(replaced && (replaced.reason || replaced.error)) || 'unknown'}`);
+                    return;
+                }
+                this.say(`Wrote ${replaced.count ?? incoming.length} signal(s). `
+                    + 'Run Place & Route so the probes get embedded in the bitstream.');
+                await this.refresh();
                 return;
             }
-            this.say(`Wrote ${result.count} signal(s) (+${(result.added || []).length}/-${(result.removed || []).length}). ` +
-                'Run Place & Route so the probes get embedded in the bitstream.');
+            this.say('Appending...');
+            // ⚠ 合并必须交给后端：user.mdn 存的是**展开后**的逐位网名
+            //   (foo/a[15:0] -> 16 条)；客户端按原始文本去重会与后端粒度不一致，
+            //   结果是"UI 说加上了、实际一位没加"。这里只透传 append 标志。
+            if (!Array.isArray(message.signals) || !message.signals.length) {
+                this.say('No signals to append.');
+                return;
+            }
+            const result = await this.service.applySignals(message.signals, { append: true });
+            if (!result || result.ok !== true) {
+                this.say(`Append failed: ${(result && (result.reason || result.error)) || 'unknown'}`);
+                return;
+            }
+            // added / count 都由后端在展开+去重后算好。
+            const addedBits = Array.isArray(result.added) ? result.added.length : 0;
+            if (addedBits === 0) {
+                this.say('Nothing to append - all listed signals are already in the probe list.');
+                await this.refresh();
+                return;
+            }
+            this.say(`Appended ${addedBits} net(s); the list now has ${result.count}. `
+                + (result.reason || 'Run Place & Route so the probes get embedded in the bitstream.'));
             await this.refresh();
             return;
         }

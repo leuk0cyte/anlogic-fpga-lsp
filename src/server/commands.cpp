@@ -1,9 +1,9 @@
 // =============================================================================
 //  src/server/commands.cpp —— 自定义 v2 方法 + workspace/executeCommand 分发
 // =============================================================================
-//  权威协议：%PYREF%\PROTOCOL-V2.md（§1 moduleTree / §2 reports / §3 flowStatus
+//  权威协议：Y:\fpga-lsp\PROTOCOL-V2.md（§1 moduleTree / §2 reports / §3 flowStatus
 //  / §5 命令表 / v6 工程发现 & 多 TD）
-//  参考实现：%PYREF%\fpgalsp\server.py
+//  参考实现：Y:\fpga-lsp\fpgalsp\server.py
 //      on_fpgaLsp_moduleTree / on_fpgaLsp_reports / on_fpgaLsp_flowStatus
 //      on_workspace_executeCommand
 //
@@ -1579,8 +1579,11 @@ HandlerResult LspServer::HandleExecuteCommand(const Json& params) {
             depth = it->get<int>();
         }
         // ⚠ 写 user.mdn 会改变下一次综合/布局要嵌进 bit 的探针集合，必须显式 write:true
+        // append=true：把 signals 追加到既有清单，而不是整份替换。
+        // 合并必须在 probe::Configure 里做 —— 那里才知道 range 展开与归一化规则。
+        const bool append = jsonrpc::GetBool(options, "append", false);
         Json result = probe::Configure(*project, signals, jsonrpc::GetBool(options, "write", false),
-                                       has_clock, clock, depth, disabled, has_disabled);
+                                       has_clock, clock, depth, disabled, has_disabled, append);
         // apply_build_config：把"自写 cwc 送进 insert_debugger -cwc"这条 opt-in 开关
         // 透传到 probe::ProbeBuildConfig（与 MCP 的 fpga_probe_config{apply_build_config}
         // 完全等价）。**默认 false 不变**：自写 cwc 进 place 的风险仍是已知问题。

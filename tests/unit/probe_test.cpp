@@ -5,7 +5,7 @@
 //    * chip_debugger/user.mdn 的 mark_debug 解析与回写（保留其它行）
 //    * phy_1/cw/compiled.cwc 的解析（探针是否真的进了 bit 的证据）
 //    * write_hw_cw_data 生成的 CSV 解析（真机抓到的就是这个格式）
-//  语料全部取自本机实测文件（%WORKSPACE%/corpus_delta\corpus_delta）的片段。
+//  语料全部取自本机实测文件（Y:\corpus_delta\corpus_delta）的片段。
 // =============================================================================
 
 #include <gtest/gtest.h>
@@ -629,6 +629,12 @@ TEST(ProbeStatus, RepeatedStatusIsIdenticalWithTheParseCache) {
 TEST(ProbeConfigure, DryRunDoesNotTouchTheFile) {
     ScopedTempDir temp("config_dry");
     const fpgalsp::project::Project project = MakeProject(temp.path());
+    // 写服务对工程文件只允许写进**已存在**的目录（不替用户建目录树），
+    // 所以 chip_debugger/ 必须在这里显式建好。
+    {
+        std::error_code ec;
+        fs::create_directories(fs::path(fpgalsp::probe::ChipDebuggerDir(project)), ec);
+    }
     Write(fpgalsp::probe::MdnPath(project), kRealMdn);
     const std::string before =
         fpgalsp::platform::try_read_file_utf8(fpgalsp::probe::MdnPath(project)).value_or("");
@@ -646,6 +652,12 @@ TEST(ProbeConfigure, DryRunDoesNotTouchTheFile) {
 TEST(ProbeConfigure, WritesAndReportsAddedAndRemoved) {
     ScopedTempDir temp("config_write");
     const fpgalsp::project::Project project = MakeProject(temp.path());
+    // 写服务对工程文件只允许写进**已存在**的目录（不替用户建目录树），
+    // 所以 chip_debugger/ 必须在这里显式建好。
+    {
+        std::error_code ec;
+        fs::create_directories(fs::path(fpgalsp::probe::ChipDebuggerDir(project)), ec);
+    }
     Write(fpgalsp::probe::MdnPath(project), kRealMdn);
 
     const fpgalsp::jsonrpc::Json result =
@@ -662,9 +674,109 @@ TEST(ProbeConfigure, WritesAndReportsAddedAndRemoved) {
     EXPECT_EQ(after.signals[0], "WHG/keep[0]");
 }
 
+// -----------------------------------------------------------------------------
+//  Append 语义（`Append to list` 按钮）：把 signals 追加到既有清单，不覆盖。
+//  ⚠ 合并必须在 Configure 里做：user.mdn 存的是**展开后**的逐位网名，
+//  调用方按原始文本去重会与这个粒度不一致（`foo/a[15:0]` vs 16 条 `foo/a[n]`）。
+// -----------------------------------------------------------------------------
+TEST(ProbeConfigure, AppendKeepsExistingSignals) {
+    ScopedTempDir temp("config_append_keep");
+    const fpgalsp::project::Project project = MakeProject(temp.path());
+    // 写服务对工程文件只允许写进**已存在**的目录（不替用户建目录树），
+    // 所以 chip_debugger/ 必须在这里显式建好。
+    {
+        std::error_code ec;
+        fs::create_directories(fs::path(fpgalsp::probe::ChipDebuggerDir(project)), ec);
+    }
+    Write(fpgalsp::probe::MdnPath(project), kRealMdn);
+    // 先整体写入两项
+    const auto first =
+        fpgalsp::probe::Configure(project, {"WHG/keep[0]", "WHG/keep[1]"}, true);
+    ASSERT_TRUE(first.value("ok", false)) << first.dump();
+    ASSERT_EQ(first.value("count", 0), 2);
+    // 再追加一项：既有的两项必须还在
+    const auto second =
+        fpgalsp::probe::Configure(project, {"WHG/extra[0]"}, true, false, std::string(), 0,
+                                  {}, false, /*append=*/true);
+    ASSERT_TRUE(second.value("ok", false)) << second.dump();
+    EXPECT_EQ(second.value("count", 0), 3);
+    const MdnConfig after = fpgalsp::probe::ReadMdn(fpgalsp::probe::MdnPath(project));
+    ASSERT_TRUE(after.ok);
+    ASSERT_EQ(after.signals.size(), 3u);
+    EXPECT_NE(std::find(after.signals.begin(), after.signals.end(), "WHG/keep[0]"),
+              after.signals.end()) << "append 不能丢掉既有项";
+    EXPECT_NE(std::find(after.signals.begin(), after.signals.end(), "WHG/keep[1]"),
+              after.signals.end()) << "append 不能丢掉既有项";
+    EXPECT_NE(std::find(after.signals.begin(), after.signals.end(), "WHG/extra[0]"),
+              after.signals.end());
+}
+
+TEST(ProbeConfigure, AppendExpandsRangesAndDedups) {
+    ScopedTempDir temp("config_append_range");
+    const fpgalsp::project::Project project = MakeProject(temp.path());
+    // 写服务对工程文件只允许写进**已存在**的目录（不替用户建目录树），
+    // 所以 chip_debugger/ 必须在这里显式建好。
+    {
+        std::error_code ec;
+        fs::create_directories(fs::path(fpgalsp::probe::ChipDebuggerDir(project)), ec);
+    }
+    Write(fpgalsp::probe::MdnPath(project), kRealMdn);
+    // 先放 8 位
+    std::vector<std::string> low;
+    for (int i = 0; i < 8; ++i) low.push_back("WHG/bus[" + std::to_string(i) + "]");
+    const auto first = fpgalsp::probe::Configure(project, low, true);
+    ASSERT_TRUE(first.value("ok", false)) << first.dump();
+    ASSERT_EQ(first.value("count", 0), 8);
+    // 追加整条总线：应补齐高 8 位，且低 8 位不重复
+    const auto second =
+        fpgalsp::probe::Configure(project, {"WHG/bus[15:0]"}, true, false, std::string(), 0,
+                                  {}, false, /*append=*/true);
+    ASSERT_TRUE(second.value("ok", false)) << second.dump();
+    EXPECT_EQ(second.value("count", 0), 16) << second.dump();
+    const MdnConfig after = fpgalsp::probe::ReadMdn(fpgalsp::probe::MdnPath(project));
+    ASSERT_TRUE(after.ok);
+    EXPECT_EQ(after.signals.size(), 16u) << "range 必须展开成逐位且不重复";
+    // added 只包含真正新增的高 8 位
+    ASSERT_TRUE(second["added"].is_array());
+    EXPECT_EQ(second["added"].size(), 8u) << second["added"].dump();
+}
+
+TEST(ProbeConfigure, AppendIsIdempotent) {
+    ScopedTempDir temp("config_append_idem");
+    const fpgalsp::project::Project project = MakeProject(temp.path());
+    // 写服务对工程文件只允许写进**已存在**的目录（不替用户建目录树），
+    // 所以 chip_debugger/ 必须在这里显式建好。
+    {
+        std::error_code ec;
+        fs::create_directories(fs::path(fpgalsp::probe::ChipDebuggerDir(project)), ec);
+    }
+    Write(fpgalsp::probe::MdnPath(project), kRealMdn);
+    const auto first =
+        fpgalsp::probe::Configure(project, {"WHG/x[3:0]"}, true, false, std::string(), 0,
+                                  {}, false, /*append=*/true);
+    ASSERT_TRUE(first.value("ok", false)) << first.dump();
+    // kRealMdn 已有 9 条，追加 4 位后应为 13（用相对断言，别写死总数）。
+    const int base = static_cast<int>(first["before"].size());
+    ASSERT_EQ(first.value("count", 0), base + 4) << first.dump();
+    ASSERT_EQ(first["added"].size(), 4u) << first["added"].dump();
+    // 同一批再追加一次：不应产生任何新增
+    const auto second =
+        fpgalsp::probe::Configure(project, {"WHG/x[3:0]"}, true, false, std::string(), 0,
+                                  {}, false, /*append=*/true);
+    ASSERT_TRUE(second.value("ok", false)) << second.dump();
+    EXPECT_EQ(second.value("count", 0), base + 4) << "总数不能变";
+    ASSERT_TRUE(second["added"].is_array());
+    EXPECT_TRUE(second["added"].empty()) << second["added"].dump();
+}
 TEST(ProbeConfigure, RefusesToWriteAnEmptyList) {
     ScopedTempDir temp("config_empty");
     const fpgalsp::project::Project project = MakeProject(temp.path());
+    // 写服务对工程文件只允许写进**已存在**的目录（不替用户建目录树），
+    // 所以 chip_debugger/ 必须在这里显式建好。
+    {
+        std::error_code ec;
+        fs::create_directories(fs::path(fpgalsp::probe::ChipDebuggerDir(project)), ec);
+    }
     Write(fpgalsp::probe::MdnPath(project), kRealMdn);
     // signals 为空 = 读取当前清单（dry run），不会清空
     const fpgalsp::jsonrpc::Json read = fpgalsp::probe::Configure(project, {}, false);
@@ -679,6 +791,12 @@ TEST(ProbeConfigure, RefusesToWriteAnEmptyList) {
 TEST(ProbeConfigure, RejectsInjectionSignalNames) {
     ScopedTempDir temp("config_inject");
     const fpgalsp::project::Project project = MakeProject(temp.path());
+    // 写服务对工程文件只允许写进**已存在**的目录（不替用户建目录树），
+    // 所以 chip_debugger/ 必须在这里显式建好。
+    {
+        std::error_code ec;
+        fs::create_directories(fs::path(fpgalsp::probe::ChipDebuggerDir(project)), ec);
+    }
     Write(fpgalsp::probe::MdnPath(project), kRealMdn);
     const std::string before =
         fpgalsp::platform::try_read_file_utf8(fpgalsp::probe::MdnPath(project)).value_or("");
@@ -712,6 +830,12 @@ TEST(ProbeConfigure, RefusesToOperateOnUserMdnWithIllegalName) {
     // 既有 user.mdn 被手改坏/来自工作区：读路径必须明确报错，而不是静默当"没有探针"。
     ScopedTempDir temp("config_poisoned");
     const fpgalsp::project::Project project = MakeProject(temp.path());
+    // 写服务对工程文件只允许写进**已存在**的目录（不替用户建目录树），
+    // 所以 chip_debugger/ 必须在这里显式建好。
+    {
+        std::error_code ec;
+        fs::create_directories(fs::path(fpgalsp::probe::ChipDebuggerDir(project)), ec);
+    }
     Write(fpgalsp::probe::MdnPath(project), "mark_debug { WHG/a[0];exec calc }\n");
 
     const MdnConfig read = fpgalsp::probe::ReadMdn(fpgalsp::probe::MdnPath(project));
@@ -896,6 +1020,12 @@ TEST(ProbeDisabled, ReportsUnresolvedEntriesWithoutFailing) {
 TEST(ProbeConfigure, ReportsDisabledAndEnabledCounts) {
     ScopedTempDir temp("config_disabled");
     const fpgalsp::project::Project project = MakeProject(temp.path());
+    // 写服务对工程文件只允许写进**已存在**的目录（不替用户建目录树），
+    // 所以 chip_debugger/ 必须在这里显式建好。
+    {
+        std::error_code ec;
+        fs::create_directories(fs::path(fpgalsp::probe::ChipDebuggerDir(project)), ec);
+    }
     Write(fpgalsp::probe::MdnPath(project), MarkDebugLine(MatchingSignals()));
 
     const auto result = fpgalsp::probe::Configure(project, {}, false, false, std::string(), 0,
@@ -918,6 +1048,12 @@ TEST(ProbeConfigure, ReportsDisabledAndEnabledCounts) {
 TEST(ProbeConfigure, WarnsButDoesNotFailOnUnresolvedDisabled) {
     ScopedTempDir temp("config_disabled_unresolved");
     const fpgalsp::project::Project project = MakeProject(temp.path());
+    // 写服务对工程文件只允许写进**已存在**的目录（不替用户建目录树），
+    // 所以 chip_debugger/ 必须在这里显式建好。
+    {
+        std::error_code ec;
+        fs::create_directories(fs::path(fpgalsp::probe::ChipDebuggerDir(project)), ec);
+    }
     Write(fpgalsp::probe::MdnPath(project), MarkDebugLine(MatchingSignals()));
 
     const auto result = fpgalsp::probe::Configure(project, {}, false, false, std::string(), 0,
@@ -933,6 +1069,12 @@ TEST(ProbeConfigure, WarnsButDoesNotFailOnUnresolvedDisabled) {
 TEST(ProbeConfigure, PersistsDisabledIntoConfigTxtAndReadsItBack) {
     ScopedTempDir temp("config_disabled_persist");
     const fpgalsp::project::Project project = MakeProject(temp.path());
+    // 写服务对工程文件只允许写进**已存在**的目录（不替用户建目录树），
+    // 所以 chip_debugger/ 必须在这里显式建好。
+    {
+        std::error_code ec;
+        fs::create_directories(fs::path(fpgalsp::probe::ChipDebuggerDir(project)), ec);
+    }
     Write(fpgalsp::probe::MdnPath(project), MarkDebugLine(MatchingSignals()));
 
     const auto written = fpgalsp::probe::Configure(project, MatchingSignals(), true, false,
@@ -1145,7 +1287,7 @@ TEST(ProbeCwc, GateSidecarKeepsBusListAndSplicesFreshEramRows) {
                "</width_per_section>\n";
         bid += "\t\t\t<bytes_in_per_section>1</bytes_in_per_section>\n";
         bid += "\t\t\t<working_mode>\n\t\t\t\t<address_step>1</address_step>\n";
-        // 实测（corpus_delta 2026-11-22）：9 位宽那颗 RAM 的**工作模式深度是 2048**，20 位宽的是 1024。
+        // 实测（whg 2026-11-22）：9 位宽那颗 RAM 的**工作模式深度是 2048**，20 位宽的是 1024。
         // 生成 sidecar 时必须照抄这个值：写成采样深度（1024）时 TD 照样接受配置
         // （Chipwatcher code 与 GUI 一致），但 run_hw_cw 永远等不到触发。
         bid += "\t\t\t\t<depth>" + std::to_string(widths[i] == 9 ? 2048 : 1024) +

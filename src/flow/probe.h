@@ -388,11 +388,15 @@ jsonrpc::Json Status(const project::Project& project);
 // 返回 { ok, path, before, after, added, removed, written, disabled, disabled_count,
 //        unresolved_disabled, bus_count, bit_count, enabled_bus_count,
 //        enabled_bit_count, buses, budget, requires_apply_build_config, reason }
+// `append=true`：把 signals **追加**到既有清单，而不是整份替换。
+//   ⚠ 合并必须在后端做：user.mdn 里存的是**展开后**的逐位网名
+//   （`foo/a[15:0]` -> 16 条），调用方拿到的 before/after 也是展开后的；
+//   客户端按原始文本去重会与这里的粒度不一致，导致"以为加了、其实一位没加"。
 jsonrpc::Json Configure(const project::Project& project, const std::vector<std::string>& signals,
                         bool write, bool has_clock = false,
                         const std::string& clock = std::string(), int depth = 0,
                         const std::vector<std::string>& disabled = {},
-                        bool has_disabled = false);
+                        bool has_disabled = false, bool append = false);
 
 // -----------------------------------------------------------------------------
 // 采集（碰硬件）

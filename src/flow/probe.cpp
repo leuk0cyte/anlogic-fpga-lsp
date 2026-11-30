@@ -1824,7 +1824,7 @@ std::string BuildCwcFromConfig(const project::Project& project, const MdnConfig&
         //   `<working_mode><depth>`），不是采样深度：1024x48 的采集里，20 位宽那颗是
         //   1024 深，9 位宽那颗被拼成 2048 深。写成采样深度时 TD **照样接受**配置
         //   （Chipwatcher code 与 GUI 一致），但 run_hw_cw 永远等不到触发，30 s 后会话退
-        //   出（2026-11-22 corpus_delta 实测：GUI 的 cwc 是 2048/1024/1024，我们写成 1024/1024/1024）。
+        //   出（2026-11-22 whg 实测：GUI 的 cwc 是 2048/1024/1024，我们写成 1024/1024/1024）。
         const std::string wm_depth = eram.wm_depth.empty() ? std::to_string(depth) : eram.wm_depth;
         out += "\t\t\t<phy_eram name=\"" + eram.name + "\" wid=\"" + eram.wid + "\" rid=\"" +
                eram.rid + "\" model_type=\"" + eram.model_type + "\" width_a=\"" + eram.width_a +
@@ -2710,7 +2710,7 @@ bool QueryWatcherMap(const td::TdChoice& td, const project::Project& project, Wa
 // =============================================================================
 //  GUI 的候选来自**时钟树里的时钟网名**。TD 在 place/route 阶段会把时钟树写成
 //  `phy_1/place_clock_utilization.txt` / `route_clock_utilization.txt`，其中带全局时钟的
-//  真实网名（实测 corpus_delta：`reg_init/clk`、`pll_100M/clk0_buf`、
+//  真实网名（实测 whg：`reg_init/clk`、`pll_100M/clk0_buf`、
 //  `ANPC_init0/ANPC_SVPWM_init/pwm_clk` …）。优先读现成报告（零成本、不用起 TD 会话）。
 namespace {
 
@@ -3218,7 +3218,8 @@ jsonrpc::Json Status(const project::Project& project) {
 
 jsonrpc::Json Configure(const project::Project& project, const std::vector<std::string>& signals,
                         bool write, bool has_clock, const std::string& clock, int depth,
-                        const std::vector<std::string>& disabled, bool has_disabled) {
+                        const std::vector<std::string>& disabled, bool has_disabled,
+                        bool append) {
     jsonrpc::Json out = jsonrpc::Json::object();
     out["ok"] = false;
     out["path"] = MdnPath(project);
@@ -3243,8 +3244,18 @@ jsonrpc::Json Configure(const project::Project& project, const std::vector<std::
         out["removed"] = jsonrpc::Json::array();
         return out;
     }
-    const std::vector<std::string> after =
-        signals.empty() ? before.signals : NormaliseSignals(signals);
+    // append：既有清单 + 新信号一起归一化（展开 range、去重、保序）。
+    //   粒度在这里统一 —— 调用方无需（也无法正确）自己做去重。
+    std::vector<std::string> after;
+    if (signals.empty()) {
+        after = before.signals;
+    } else if (append) {
+        std::vector<std::string> combined = before.signals;
+        combined.insert(combined.end(), signals.begin(), signals.end());
+        after = NormaliseSignals(combined);
+    } else {
+        after = NormaliseSignals(signals);
+    }
     // 纵深防御：after 也可能是从文件读回的（signals 为空的分支），再校验一遍。
     if (!ValidateProbeSignalNames(after, &invalid_signals)) {
         out["reason"] = invalid_signals;
@@ -4126,7 +4137,7 @@ jsonrpc::Json Capture(const td::TdChoice& td, const project::Project& project,
             "open_project " + td::TclQuoteGrouped(Slashes(project.al_path)) + " -single_run";
         const std::string text = session->Run(command, 300.0);
         // ⚠ 这里只能用 HasFatal（只看 ERROR），不能用 HasError：
-        //    真实工程 `%WORKSPACE%/corpus_delta` 的 RTL 自带
+        //    真实工程 `Y:\corpus_delta` 的 RTL 自带
         //    `HDL-7225 CRITICAL-WARNING: 'busclk' is already implicitly declared`
         //    —— 它跟 open_project 成不成功毫无关系，用 HasError 会把正常的工程判成失败。
         if (td::HasFatal(text)) return fail("open_project", "open_project failed", text);

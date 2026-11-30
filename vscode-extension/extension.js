@@ -1471,9 +1471,13 @@ function activate(context) {
     const probeService = {
         getStatus: async () => (await runWithProgress('FPGA: reading ChipWatcher state...',
             COMMANDS.probeStatus, [])) || {},
-        applySignals: async (signals) => {
+        // append=true：把 signals 追加到既有清单。合并与 range 展开由后端负责
+        // （只有 probe::Configure 知道 user.mdn 里存的是展开后的逐位网名）。
+        applySignals: async (signals, options) => {
+            const append = !!(options && options.append === true);
             const result = (await runWithProgress('FPGA: updating chip_debugger/user.mdn...',
-                COMMANDS.probeConfig, [{ signals, write: true }])) || {};
+                COMMANDS.probeConfig,
+                [{ signals, write: true, ...(append ? { append: true } : {}) }])) || {};
             // 编辑区面板改完清单后，树也要跟着刷新（两者看同一份 user.mdn）。
             probeTree.refresh().catch(() => undefined);
             return result;

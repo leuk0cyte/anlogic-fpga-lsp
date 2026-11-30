@@ -175,10 +175,10 @@ ${renderBusTable(watcher.buses, watcher.missing_in_bit)}
 <h3>Probe list (<code>chip_debugger/user.mdn</code>)</h3>
 <div id="signals">${renderSignalList(mdn.signals)}</div>
 <div class="row">
-  <textarea id="editor" placeholder="Whitespace separated hierarchical net names. Ranges are expanded: WHG/pwm_reg7_i[15:0] becomes 16 nets."></textarea>
+  <textarea id="editor" placeholder="Whitespace separated hierarchical net names, appended to the existing list. Ranges are expanded: foo/pwm_reg7_i[15:0] becomes 16 nets."></textarea>
 </div>
 <div class="row">
-  <button class="primary" id="apply">Save list</button>
+  <button class="primary" id="apply">Append to list</button>
   <button id="reload">Reload</button>
 </div>
 
@@ -269,8 +269,9 @@ ${renderBusTable(watcher.buses, watcher.missing_in_bit)}
       const text = inner ? inner[1] : raw;
       const signals = text.split(/\\s+/).map((s) => s.trim()).filter(Boolean);
       if (!signals.length) { say('At least one signal is required'); return; }
-      say('Saving...');
-      vscode.postMessage({ type: 'apply', signals });
+      say('Appending...');
+      // Append semantics: the editor text is ADDED to the existing probe list; the current list is never replaced here.
+      vscode.postMessage({ type: 'apply', signals, append: true });
   });
   document.getElementById('reload').addEventListener('click', () => vscode.postMessage({ type: 'reload' }));
   document.getElementById('capture').addEventListener('click', () => {

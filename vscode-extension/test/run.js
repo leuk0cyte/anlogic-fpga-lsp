@@ -1178,7 +1178,9 @@ const protocol = require('../src/protocol');
     // rich-panel entry point, and the tree itself is the signal list.
     ok(!declared.has('fpgaLsp.probeConfig'), 'duplicate probeConfig command removed');
     const showProbePanel = manifest.contributes.commands.find((entry) => entry.command === 'fpgaLsp.showProbePanel');
-    eq(showProbePanel.title, 'FPGA: ChipWatcher (signals, trigger, capture)', 'showProbePanel title');
+    // title 不再带 "FPGA: " 前缀 —— package.json 的 category 已是 FPGA，
+    // 命令面板会把两者拼起来，否则显示成 "FPGA: FPGA: ChipWatcher (...)"。
+    eq(showProbePanel.title, 'ChipWatcher (signals, trigger, capture)', 'showProbePanel title');
     ok(declared.has('fpgaLsp.probeToggleSignal'), 'probeToggleSignal declared');
     ok(declared.has('fpgaLsp.probeAddSignals'), 'probeAddSignals declared');
     ok(declared.has('fpgaLsp.probeSetClock'), 'probeSetClock declared (sample clock)');
