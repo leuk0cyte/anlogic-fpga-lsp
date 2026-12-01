@@ -34,6 +34,23 @@ function isInsideDir(file, dir) {
     return target === base || target.startsWith(`${base}/`);
 }
 
+/**
+ * `file:///Y:/a/b.v` -> `Y:/a/b.v`（解不开就返回空串，调用方当"未知"处理）。
+ *
+ * moduleTree 节点的 `file` 是原生绝对路径，但 blackbox 节点只有 `usedAt.uri`，
+ * 归属判断两者都要认。
+ */
+function uriToPath(uri) {
+    const text = String(uri || '');
+    if (!text.startsWith('file:')) return '';
+    const rest = text.replace(/^file:\/\/\/?/, '');
+    try {
+        return decodeURIComponent(rest);
+    } catch {
+        return rest;
+    }
+}
+
 // TangDynasty primitive families. PROTOCOL-V2 has no dedicated "primitive" flag, so we use
 // this heuristic for the icon only; everything undefined-but-not-blackbox still opens usedAt.
 const PRIMITIVE_PREFIXES = ['EF2', 'EF3', 'EG4', 'EL3', 'PH1A', 'AL3', 'SL2'];
@@ -180,10 +197,53 @@ class ModuleTreeProvider {
         return al ? dirOf(al) : '';
     }
 
-    /** True when `file` belongs to the project currently shown in the tree. */
+    /**
+     * 当前树里出现过的所有源文件（规范化路径集合）。
+     *
+     * 为什么需要它：`.al` 不一定放在源码目录的祖先上。真实案例——`.al` 在
+     * `<root>/corpus_delta/` 子目录，而源码通过 `../PCS_src/x.v`、`../net/y.v`
+     * 引用到**兄弟目录**。此时"文件是否在 dirname(.al) 之内"必然为假，
+     * 于是打开这些文件时日志刷 `module refresh skipped (not in project)`、模块树不更新。
+     *
+     * 服务器的 moduleTree 载荷本来就来自工程 HDL 清单（`file` 是定义所在文件、
+     * `usedAt.uri` 是实例所在文件），所以"树里出现过"就是最准确的归属判据。
+     * 按 payload 身份缓存：每次 refresh 载荷会换新对象，缓存自然失效。
+     */
+    _projectFiles() {
+        if (this._fileSetCache && this._fileSetCachePayload === this.payload) {
+            return this._fileSetCache;
+        }
+        const files = new Set();
+        const visit = (node) => {
+            if (!node || typeof node !== 'object') return;
+            if (node.file) files.add(normalizePath(node.file));
+            const usedAt = node.usedAt;
+            if (usedAt && usedAt.uri) {
+                const path = uriToPath(usedAt.uri);
+                if (path) files.add(normalizePath(path));
+            }
+            const children = Array.isArray(node.children) ? node.children : [];
+            for (const child of children) visit(child);
+        };
+        visit(this.payload && this.payload.root);
+        this._fileSetCache = files;
+        this._fileSetCachePayload = this.payload;
+        return files;
+    }
+
+    /**
+     * True when `file` belongs to the project currently shown in the tree.
+     *
+     * 判据（任一成立即属于）：
+     *   1. 文件在 `dirname(.al)` 之内 —— 常规布局（源码在工程目录下）；
+     *   2. 文件出现在当前树的节点里 —— 覆盖 `.al` 在子目录、源码 `../` 跨目录的布局。
+     */
     ownsFile(file) {
         const dir = this.projectDir();
-        return !!dir && isInsideDir(file, dir);
+        if (!dir) return false;
+        if (isInsideDir(file, dir)) return true;
+        const target = normalizePath(file);
+        return !!target && this._projectFiles().has(target);
     }
 
     /**
@@ -223,8 +283,9 @@ class ModuleTreeProvider {
 
         const paths = Array.isArray(event.paths) ? event.paths.filter(Boolean) : [];
         if (paths.length) {
-            const dir = this.projectDir();
-            if (dir && !paths.some((path) => isInsideDir(path, dir))) {
+            // 与 ownsFile 同一判据：目录包含 **或** 出现在当前树里。
+            // （只按目录判断会把 `../PCS_src/x.v` 这类跨目录源码误判为"别的工程"。）
+            if (!paths.some((path) => this.ownsFile(path))) {
                 this.stats.ignored += 1;
                 return 'ignored';
             }
@@ -241,7 +302,7 @@ class ModuleTreeProvider {
                 this._syncMessage();
                 // P3-B (audit §7 #4): the in-place branch only rewrote one module's fields, yet it
                 // used to `fire(undefined)` -- which makes VS Code re-fetch *every expanded node*
-                // (34 / 143 TreeItems on CorpusAlpha / CorpusBeta, 1.16 / 0.97 ms). `fire(node)` invalidates
+                // (34 / 143 TreeItems on CorpusAlpha / CorpusBeta-H, 1.16 / 0.97 ms). `fire(node)` invalidates
                 // just that node's subtree, so exactly one TreeItem is rebuilt. Everything else is
                 // unchanged: the digest was already refreshed above, `getChildren()` still answers
                 // from the cached (or lazily loaded) children, so no expansion state is lost and no

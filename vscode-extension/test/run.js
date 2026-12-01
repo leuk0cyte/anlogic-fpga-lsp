@@ -6,8 +6,6 @@
 
 'use strict';
 
-const fs = require('fs');
-const path = require('path');
 const Module = require('module');
 const mock = require('./mock-vscode');
 
@@ -155,11 +153,11 @@ function sampleModuleTree() {
     return JSON.parse(JSON.stringify({
         ok: true,
         project: 'demo_project',
-        al: 'C:/work/CorpusAlpha/demo_project.al',
+        al: 'Y:/corpus_alpha/demo_project.al',
         root: {
             module: 'top',
             instance: '',
-            file: 'C:/work/CorpusAlpha/src/top.v',
+            file: 'Y:/corpus_alpha/src/top.v',
             range: { start: { line: 10, character: 7 }, end: { line: 10, character: 10 } },
             defined: true,
             blackbox: false,
@@ -170,14 +168,14 @@ function sampleModuleTree() {
                 {
                     module: 'pll_gen',
                     instance: 'pll_gen',
-                    file: 'C:/work/CorpusAlpha/src/top.v',
+                    file: 'Y:/corpus_alpha/src/top.v',
                     range: { start: { line: 64, character: 9 }, end: { line: 64, character: 16 } },
                     defined: false,
                     blackbox: true,
                     recursive: false,
                     portCount: 0,
                     usedAt: {
-                        uri: 'file:///C:/work/CorpusAlpha/src/top.v',
+                        uri: 'file:///Y:/corpus_alpha/src/top.v',
                         range: { start: { line: 65, character: 0 }, end: { line: 65, character: 7 } },
                     },
                     children: [],
@@ -185,28 +183,28 @@ function sampleModuleTree() {
                 {
                     module: 'pwm_gen',
                     instance: 'u_pwm',
-                    file: 'C:/work/CorpusAlpha/src/system/pwm_gen.v',
+                    file: 'Y:/corpus_alpha/src/system/pwm_gen.v',
                     range: { start: { line: 3, character: 4 }, end: { line: 3, character: 11 } },
                     defined: true,
                     blackbox: false,
                     recursive: false,
                     portCount: 11,
                     usedAt: {
-                        uri: 'file:///C:/work/CorpusAlpha/src/top.v',
+                        uri: 'file:///Y:/corpus_alpha/src/top.v',
                         range: { start: { line: 70, character: 1 }, end: { line: 70, character: 6 } },
                     },
                     children: [
                         {
                             module: 'counter',
                             instance: 'u_cnt',
-                            file: 'C:/work/CorpusAlpha/src/system/counter.v',
+                            file: 'Y:/corpus_alpha/src/system/counter.v',
                             range: { start: { line: 1, character: 7 }, end: { line: 1, character: 12 } },
                             defined: true,
                             blackbox: false,
                             recursive: false,
                             portCount: 4,
                             usedAt: {
-                                uri: 'file:///C:/work/CorpusAlpha/src/system/pwm_gen.v',
+                                uri: 'file:///Y:/corpus_alpha/src/system/pwm_gen.v',
                                 range: { start: { line: 9, character: 2 }, end: { line: 9, character: 7 } },
                             },
                             children: [],
@@ -216,7 +214,7 @@ function sampleModuleTree() {
                 {
                     module: 'EF2_LUT4',
                     instance: 'u_lut',
-                    file: 'C:/work/CorpusAlpha/src/top.v',
+                    file: 'Y:/corpus_alpha/src/top.v',
                     range: { start: { line: 80, character: 5 }, end: { line: 80, character: 10 } },
                     defined: false,
                     blackbox: false,
@@ -238,10 +236,10 @@ function sampleReports() {
         generatedAt: 1761800000,
         flow: { running: true, stage: 'phy', elapsed: 12.3, lastMessage: 'Routing net 1234' },
         artifacts: {
-            bit: { path: 'C:/work/CorpusAlpha/prj/top.bit', exists: true, size: 1234, mtime: 1761800000 },
-            syn_db: { path: 'C:/work/CorpusAlpha/prj/syn.db', exists: true },
-            route_db: { path: 'C:/work/CorpusAlpha/prj/route.db', exists: true },
-            runs: [{ name: 'syn_1', dir: 'C:/work/CorpusAlpha/prj/syn_1', exists: true }],
+            bit: { path: 'Y:/corpus_alpha/prj/top.bit', exists: true, size: 1234, mtime: 1761800000 },
+            syn_db: { path: 'Y:/corpus_alpha/prj/syn.db', exists: true },
+            route_db: { path: 'Y:/corpus_alpha/prj/route.db', exists: true },
+            runs: [{ name: 'syn_1', dir: 'Y:/corpus_alpha/prj/syn_1', exists: true }],
         },
         qor: {
             step: 'route',
@@ -263,9 +261,9 @@ function sampleReports() {
             { step: 'Place', status: 'Running', elapsed: '5s' },
         ],
         files: {
-            qor: 'C:/work/CorpusAlpha/prj/route.qor',
-            timing: 'C:/work/CorpusAlpha/prj/final_timing.rpt',
-            area: 'C:/work/CorpusAlpha/prj/route.area',
+            qor: 'Y:/corpus_alpha/prj/route.qor',
+            timing: 'Y:/corpus_alpha/prj/final_timing.rpt',
+            area: 'Y:/corpus_alpha/prj/route.area',
         },
     };
 }
@@ -276,7 +274,7 @@ const sampleInfo = {
     family: 'EG4',
     device: 'EG4S20BG256',
     top: 'top',
-    al: 'C:/work/CorpusAlpha/demo_project.al',
+    al: 'Y:/corpus_alpha/demo_project.al',
 };
 
 // 0.19.3：后端 probeStatus 的真实形状（字段来自 src/flow/probe.cpp::Status）：
@@ -290,10 +288,10 @@ function sampleProbeStatus() {
         matches_user_mdn: true,
         reason: 'ready to capture on reg_init/clk',
         chip_debugger: {
-            path: 'C:/work/CorpusAlpha/chip_debugger/user.mdn',
+            path: 'Y:/corpus_alpha/chip_debugger/user.mdn',
             exists: true,
             count: 3,
-            signals: ['WHG/b[1]', 'WHG/b[0]', 'WHG/a[7]'],
+            signals: ['TOP/b[1]', 'TOP/b[0]', 'TOP/a[7]'],
         },
         watcher: {
             present: true,
@@ -303,7 +301,7 @@ function sampleProbeStatus() {
             net_count: 3,
             stale: false,
             // 真实 compiled.cwc 的 bus 名不带顶层前缀（`e2e_cnt2l[15:0]`），
-            // user.mdn 里是带前缀的逐位名（`WHG/e2e_cnt2l[0]`）—— 树必须按叶子名合并。
+            // user.mdn 里是带前缀的逐位名（`TOP/e2e_cnt2l[0]`）—— 树必须按叶子名合并。
             buses: [
                 { name: 'b[1:0]', clock: 'reg_init/clk', type: 'MARK_DEBUG_PROBE', enabled: true },
                 { name: 'a[7:7]', clock: 'reg_init/clk', type: 'MARK_DEBUG_PROBE', enabled: true },
@@ -314,28 +312,73 @@ function sampleProbeStatus() {
 
 // ------------------------------------------------------------------ module tree tests
 
-
-// ---------------------------------------------------------------------------
-// 本仓库（发布分支）没有 build/：activate() 会正确地提示 "language server not
-// found" 并停用，于是 extension-level 用例拿不到 view/command。测试里造一个占位
-// exe 并把 fpgaLsp.serverPath 指过去即可 —— 真正的语言客户端由 FakeLanguageClient
-// 接管，不会启动任何进程。
-// ---------------------------------------------------------------------------
-const os = require('os');
-const stubServerExe = (() => {
-    const dir = path.join(os.tmpdir(), 'fpgalsp-test-server');
-    const exe = path.join(dir, process.platform === 'win32' ? 'fpgalsp-native.exe' : 'fpgalsp-native');
-    if (!fs.existsSync(exe)) {
-        fs.mkdirSync(dir, { recursive: true });
-        fs.writeFileSync(exe, '');
-    }
-    return exe;
-})();
-
-function useStubServer() {
-    mock.__state.config['fpgaLsp.serverPath'] = stubServerExe;
+// 工程布局：.al 在子目录，源码用 ../ 引用兄弟目录（企业工程常见）。
+// 旧实现只按 dirname(.al) 做前缀判断，会把这类源码误判成"别的工程"，
+// 于是打开它们时模块树不刷新（日志刷 module refresh skipped (not in project)）。
+function crossDirModuleTree() {
+    return JSON.parse(JSON.stringify({
+        ok: true,
+        project: 'cross_dir',
+        al: 'Y:/proj/fpga/proj.al',
+        root: {
+            module: 'TOP',
+            instance: '',
+            file: 'Y:/proj/pcs_src/top.v',
+            range: { start: { line: 1, character: 7 }, end: { line: 1, character: 10 } },
+            defined: true, blackbox: false, recursive: false, portCount: 3,
+            usedAt: null,
+            children: [
+                {
+                    module: 'net_top',
+                    instance: 'u_net',
+                    file: 'Y:/proj/net/net_top.v',
+                    range: { start: { line: 5, character: 0 }, end: { line: 5, character: 7 } },
+                    defined: true, blackbox: false, recursive: false, portCount: 1,
+                    usedAt: {
+                        uri: 'file:///Y:/proj/pcs_src/top.v',
+                        range: { start: { line: 9, character: 0 }, end: { line: 9, character: 5 } },
+                    },
+                    children: [],
+                },
+            ],
+        },
+    }));
 }
 
+test('module tree: ownsFile accepts sources referenced via ../ outside dirname(.al)', async () => {
+    const provider = new ModuleTreeProvider({ request: async () => crossDirModuleTree() });
+    await provider.refresh();
+
+    // 1) .al 所在目录内的文件（常规布局）
+    eq(provider.ownsFile('Y:/proj/fpga/extra.v'), true, 'inside dirname(.al)');
+    // 2) 兄弟目录源码：目录包含判不出来，靠"树里出现过"认出
+    eq(provider.ownsFile('Y:/proj/pcs_src/top.v'), true, 'root node file via ../');
+    eq(provider.ownsFile('Y:/proj/net/net_top.v'), true, 'child node file via ../');
+    // 大小写/分隔符不敏感（Windows 路径）
+    eq(provider.ownsFile('y:\\proj\\NET\\NET_TOP.v'), true, 'case/slash insensitive');
+    // 3) 真正不属于本工程的文件仍然要拒绝
+    eq(provider.ownsFile('Y:/other/project/foo.v'), false, 'unrelated project rejected');
+    eq(provider.ownsFile(''), false, 'empty path rejected');
+});
+
+test('module tree: indexChanged from a ../ source is not ignored', async () => {
+    const provider = new ModuleTreeProvider({ request: async () => crossDirModuleTree() });
+    await provider.refresh();
+
+    // 兄弟目录源码变更：以前会被 isInsideDir 判成别的工程 -> 'ignored'
+    const verdict = provider.applyIndexChanged({
+        al: 'Y:/proj/fpga/proj.al',
+        paths: ['Y:/proj/net/net_top.v'],
+    });
+    eq(verdict !== 'ignored', true, 'indexChanged for ../ source is handled');
+
+    // 别的工程仍然要忽略
+    const other = provider.applyIndexChanged({
+        al: 'Y:/proj/fpga/proj.al',
+        paths: ['Y:/other/project/foo.v'],
+    });
+    eq(other, 'ignored', 'other project event ignored');
+});
 test('module tree: nested payload builds depth, blackbox and primitive icons', async () => {
     const provider = new ModuleTreeProvider({ request: async () => sampleModuleTree() });
     const view = mock.window.createTreeView('fpgaLsp.modulesView', { treeDataProvider: provider });
@@ -359,7 +402,7 @@ test('module tree: nested payload builds depth, blackbox and primitive icons', a
     eq(pllItem.description, 'pll_gen');
     eq(pllItem.contextValue, 'fpgaModuleBlackbox');
     eq(pllItem.iconPath.id, 'circle-slash');
-    includes(pllItem.tooltip, 'C:/work/CorpusAlpha/src/top.v:65');
+    includes(pllItem.tooltip, 'Y:/corpus_alpha/src/top.v:65');
     includes(pllItem.tooltip, 'ports: 0');
     includes(pllItem.tooltip, 'blackbox');
 
@@ -410,16 +453,16 @@ test('module tree: refresh sends the optional document uri and click opens the d
             return sampleModuleTree();
         },
     });
-    await provider.refresh('file:///C:/work/CorpusAlpha/src/top.v');
+    await provider.refresh('file:///Y:/corpus_alpha/src/top.v');
     eq(calls.length, 1);
     eq(calls[0].method, 'fpgaLsp/moduleTree');
-    eq(calls[0].params.uri, 'file:///C:/work/CorpusAlpha/src/top.v');
+    eq(calls[0].params.uri, 'file:///Y:/corpus_alpha/src/top.v');
 
     const root = provider.getChildren()[0];
     const rootTarget = provider.getTreeItem(root).command.arguments[0];
     eq(provider.getTreeItem(root).command.command, 'fpgaLsp.openModuleNode');
     eq(rootTarget.where, 'definition');
-    eq(rootTarget.uri.fsPath, 'C:/work/CorpusAlpha/src/top.v');
+    eq(rootTarget.uri.fsPath, 'Y:/corpus_alpha/src/top.v');
     eq(rootTarget.range.start.line, 10);
     eq(rootTarget.range.start.character, 7);
 });
@@ -432,13 +475,13 @@ test('module tree: defined -> definition, blackbox -> usedAt, top -> no instanti
 
     const definition = resolveTarget(pwm);
     eq(definition.where, 'definition');
-    eq(definition.uri.fsPath, 'C:/work/CorpusAlpha/src/system/pwm_gen.v');
+    eq(definition.uri.fsPath, 'Y:/corpus_alpha/src/system/pwm_gen.v');
     eq(definition.range.start.line, 3);
     eq(definition.range.start.character, 4);
 
     const click = resolveTarget(pll);
     eq(click.where, 'instantiation');
-    eq(click.uri.fsPath, 'C:/work/CorpusAlpha/src/top.v');
+    eq(click.uri.fsPath, 'Y:/corpus_alpha/src/top.v');
     eq(click.range.start.line, 65);
     eq(click.range.start.character, 0);
 
@@ -597,10 +640,10 @@ test('flow tree: running flowStatus, stages, artifacts and report files', async 
     ok(bit, 'bit artifact row present');
     const bitItem = provider.getTreeItem(bit);
     eq(bitItem.command.command, 'fpgaLsp.openArtifact');
-    eq(bitItem.command.arguments[0], 'C:/work/CorpusAlpha/prj/top.bit');
-    includes(bitItem.description, 'C:/work/CorpusAlpha/prj/top.bit');
+    eq(bitItem.command.arguments[0], 'Y:/corpus_alpha/prj/top.bit');
+    includes(bitItem.description, 'Y:/corpus_alpha/prj/top.bit');
     includes(bitItem.description, '1.2 KB');
-    includes(bitItem.tooltip, 'C:/work/CorpusAlpha/prj/top.bit');
+    includes(bitItem.tooltip, 'Y:/corpus_alpha/prj/top.bit');
     eq(artifactNodes.filter((node) => node.id.indexOf('artifact:run:') === 0).length, 1, 'run row');
 
     provider.applyFlowStatus({ ok: true, flow: { running: false, stage: 'done', elapsed: 42, lastMessage: 'bitstream saved' } });
@@ -783,7 +826,6 @@ test('extension: activation wires views, commands, reports panel and flow events
         update: async (key, value) => { globalStateStore.set(key, value); },
     },
 };
-    useStubServer();
     extension.activate(context);
     await new Promise((resolve) => setTimeout(resolve, 40));
 
@@ -811,24 +853,24 @@ test('extension: activation wires views, commands, reports panel and flow events
     includes(probeStatusItem.description, '3 nets');
 
     const busNodes = probeProvider.getChildren(probeRoot[1]);
-    eq(busNodes.map((node) => node.label).join(','), 'WHG/a[7],WHG/b[1:0]',
+    eq(busNodes.map((node) => node.label).join(','), 'TOP/a[7],TOP/b[1:0]',
         'signals grouped into buses from user.mdn');
-    const busNode = busNodes.find((node) => node.label === 'WHG/b[1:0]');
+    const busNode = busNodes.find((node) => node.label === 'TOP/b[1:0]');
     const busItem = probeProvider.getTreeItem(busNode);
     eq(busItem.iconPath.id, 'check', 'enabled bus icon');
     includes(busItem.description, 'width 2');
     eq(busItem.command.command, 'fpgaLsp.probeToggleSignal');
-    eq(busItem.command.arguments[0], 'WHG/b');
+    eq(busItem.command.arguments[0], 'TOP/b');
     const actionNodes = probeProvider.getChildren(probeRoot[2]);
     ok(actionNodes.some((node) => node.id === 'probe:action:capture'), 'Capture now action');
     ok(actionNodes.some((node) => node.id === 'probe:action:add'), 'Add signals action');
 
     // 点击总线 -> disabled 列表进 globalState + 后端 probeConfig（0.19.3+ 回显 disabled[]）。
     // 总线级 toggle 会展开成逐位名字交给后端（后端 ResolveDisabled 的逐位语义最稳）。
-    await mock.commands.executeCommand('fpgaLsp.probeToggleSignal', 'WHG/b');
-    eq((globalStateStore.get('fpgaLsp.probe.disabled') || []).join(','), 'WHG/b[1],WHG/b[0]',
+    await mock.commands.executeCommand('fpgaLsp.probeToggleSignal', 'TOP/b');
+    eq((globalStateStore.get('fpgaLsp.probe.disabled') || []).join(','), 'TOP/b[1],TOP/b[0]',
         'disabled list persisted in globalState');
-    const toggledBus = probeProvider.getChildren()[1].children.find((node) => node.label === 'WHG/b[1:0]');
+    const toggledBus = probeProvider.getChildren()[1].children.find((node) => node.label === 'TOP/b[1:0]');
     eq(probeProvider.getTreeItem(toggledBus).iconPath.id, 'circle-slash', 'disabled bus icon');
     includes(probeProvider.getTreeItem(toggledBus).description, 'disabled');
     ok(mock.__state.messages.info.some((entry) => /disabled/.test(String(entry.message))),
@@ -845,7 +887,7 @@ test('extension: activation wires views, commands, reports panel and flow events
     eq(rootItem.command.command, 'fpgaLsp.openModuleNode');
     await mock.commands.executeCommand(rootItem.command.command, ...rootItem.command.arguments);
     eq(mock.__state.shownDocuments.length, 1, 'module click opened a document');
-    eq(mock.__state.shownDocuments[0].document.uri.fsPath, 'C:/work/CorpusAlpha/src/top.v');
+    eq(mock.__state.shownDocuments[0].document.uri.fsPath, 'Y:/corpus_alpha/src/top.v');
 
     await mock.commands.executeCommand('fpgaLsp.showReports');
     eq(mock.__state.webviewPanels.length, 1, 'reports panel created');
@@ -866,8 +908,8 @@ test('extension: activation wires views, commands, reports panel and flow events
     ok(indexHandler, 'indexChanged handler registered');
     const beforeRequests = FakeLanguageClient.requests.filter((entry) => entry.method === 'fpgaLsp/moduleTree').length;
     indexHandler({
-        al: 'C:/work/CorpusAlpha/demo_project.al',
-        paths: ['C:/work/CorpusAlpha/src/top.v'],
+        al: 'Y:/corpus_alpha/demo_project.al',
+        paths: ['Y:/corpus_alpha/src/top.v'],
         modules: [{ module: 'pll_gen', portCount: 9 }],
     });
     const afterRequests = FakeLanguageClient.requests.filter((entry) => entry.method === 'fpgaLsp/moduleTree').length;
@@ -972,8 +1014,8 @@ test('manifest: every command used by the client is declared and registered', ()
 
 test('mcp config: builds stdio definition and portable/VS Code JSON', () => {
     const definition = mcpConfig.buildMcpServerOptions({
-        root: 'C:/work/CorpusAlpha',
-        project: 'C:/work/CorpusAlpha/demo_project.al',
+        root: 'Y:/corpus_alpha',
+        project: 'Y:/corpus_alpha/demo_project.al',
         serverRoot: 'Y:/fpga_lsp',
         pythonPath: 'python',
         tdPath: 'C:/Anlogic/TD',
@@ -985,7 +1027,7 @@ test('mcp config: builds stdio definition and portable/VS Code JSON', () => {
     eq(definition.label, 'Anlogic FPGA LSP');
     eq(definition.command, 'python');
     ok(definition.args.includes('-m') && definition.args.includes('fpgalsp.mcp'));
-    ok(definition.args.includes('C:/work/CorpusAlpha/demo_project.al'));
+    ok(definition.args.includes('Y:/corpus_alpha/demo_project.al'));
     ok(definition.args.includes('--allow-flow') && !definition.args.includes('--allow-write'));
     includes(definition.env.PYTHONPATH, 'Y:/fpga_lsp');
     const portable = mcpConfig.buildPortableConfig(definition);
@@ -995,7 +1037,7 @@ test('mcp config: builds stdio definition and portable/VS Code JSON', () => {
     eq(vscode.servers['fpga-lsp'].type, 'stdio');
     ok(!('cwd' in vscode.servers['fpga-lsp']));
     includes(vscode.servers['fpga-lsp'].args.join(' '), '${workspaceFolder}');
-    ok(!vscode.servers['fpga-lsp'].args.join(' ').includes('C:/work/CorpusAlpha'));
+    ok(!vscode.servers['fpga-lsp'].args.join(' ').includes('Y:/corpus_alpha'));
 });
 
 test('snippets: contributes Verilog/SystemVerilog/VHDL/ADC/SDC snippet files', () => {
@@ -1268,8 +1310,8 @@ test('module tree: indexChanged patches the affected module in place', async () 
     eq(pll.raw.portCount, 0, 'portCount before');
 
     const outcome = provider.applyIndexChanged({
-        al: 'C:/work/CorpusAlpha/demo_project.al',
-        paths: ['C:/work/CorpusAlpha/src/top.v'],
+        al: 'Y:/corpus_alpha/demo_project.al',
+        paths: ['Y:/corpus_alpha/src/top.v'],
         modules: [{ module: 'pll_gen', portCount: 7 }],
     });
     eq(outcome, 'in-place', 'module-level event patches without a request');
@@ -1289,8 +1331,8 @@ test('module tree: single-module indexChanged fires only that node', async () =>
     provider.onDidChangeTreeData((element) => fired.push(element));
 
     const outcome = provider.applyIndexChanged({
-        al: 'C:/work/CorpusAlpha/demo_project.al',
-        paths: ['C:/work/CorpusAlpha/src/top.v'],
+        al: 'Y:/corpus_alpha/demo_project.al',
+        paths: ['Y:/corpus_alpha/src/top.v'],
         modules: [{ module: 'pll_gen', portCount: 9 }],
     });
     eq(outcome, 'in-place', 'module-level event patches without a request');
@@ -1337,23 +1379,23 @@ test('module tree: indexChanged without a patchable module refreshes immediately
         request: async (method, params) => { requested.push(params); return sampleModuleTree(); },
     });
     await provider.refresh();
-    const outcome = provider.applyIndexChanged({ paths: ['C:/work/CorpusAlpha/src/system/pwm_gen.v'] });
+    const outcome = provider.applyIndexChanged({ paths: ['Y:/corpus_alpha/src/system/pwm_gen.v'] });
     eq(outcome, 'refresh', 'unknown effect -> refresh');
     await new Promise((resolve) => setTimeout(resolve, 20));
     eq(requested.length, 2, 'F6/R1: the refresh request goes out at once (no 150 ms wait)');
 
     // Each push is one server-side re-index, so each gets its own request; a slow older response
     // can never win because refresh() cancels the in-flight one and `_seq` drops stale results.
-    provider.applyIndexChanged({ paths: ['C:/work/CorpusAlpha/src/a.v'] });
-    provider.applyIndexChanged({ paths: ['C:/work/CorpusAlpha/src/b.v'] });
+    provider.applyIndexChanged({ paths: ['Y:/corpus_alpha/src/a.v'] });
+    provider.applyIndexChanged({ paths: ['Y:/corpus_alpha/src/b.v'] });
     await new Promise((resolve) => setTimeout(resolve, 20));
     eq(requested.length, 4, 'two pushes -> two requests (superseded responses are dropped)');
 
     // A pending debounced fallback must be cancelled by the pushed refresh, otherwise the save
     // handler would fire the same request again 150 ms later.
     const before = requested.length;
-    provider.requestRefresh('C:/work/CorpusAlpha/src/top.v', { reason: 'saved' });
-    provider.applyIndexChanged({ paths: ['C:/work/CorpusAlpha/src/c.v'] });
+    provider.requestRefresh('Y:/corpus_alpha/src/top.v', { reason: 'saved' });
+    provider.applyIndexChanged({ paths: ['Y:/corpus_alpha/src/c.v'] });
     await new Promise((resolve) => setTimeout(resolve, 220));
     eq(requested.length, before + 1, 'the pushed refresh cancelled the pending fallback timer');
 });
@@ -1929,7 +1971,7 @@ test('probe panel: renders the watcher state and groups signals by bus', () => {
             path: 'Y:/demo/chip_debugger/user.mdn',
             exists: true,
             count: 3,
-            signals: ['WHG/b[1]', 'WHG/b[0]', 'WHG/a[7]'],
+            signals: ['TOP/b[1]', 'TOP/b[0]', 'TOP/a[7]'],
         },
         watcher: {
             present: true,
@@ -1954,9 +1996,9 @@ test('probe panel: renders the watcher state and groups signals by bus', () => {
     includes(html, 'reg_init/clk');
     includes(html, 'b[1:0]');
     // 每个 bit 一个可移除的芯片，值必须是完整层次名
-    includes(html, 'data-remove="WHG/b[0]"');
-    includes(html, 'data-remove="WHG/b[1]"');
-    includes(html, 'data-remove-base="WHG/b"');
+    includes(html, 'data-remove="TOP/b[0]"');
+    includes(html, 'data-remove="TOP/b[1]"');
+    includes(html, 'data-remove-base="TOP/b"');
     eq(/[\u4e00-\u9fff]/.test(html), false, 'panel UI must be English only');
 
     const groups = groupSignals(['x[10]', 'x[2]', 'x[1]', 'y']);
@@ -1974,7 +2016,7 @@ test('probe panel: refuses the stale state and escapes untrusted text', () => {
         reason: 'chip_debugger/user.mdn changed',
         project: 'demo<script>alert(1)</script>',
         target: 'PH1A100SFG676',
-        chip_debugger: { path: 'p', exists: true, count: 1, signals: ['WHG/a[0]'] },
+        chip_debugger: { path: 'p', exists: true, count: 1, signals: ['TOP/a[0]'] },
         watcher: {
             present: true,
             instance: 'auto_created_cwc1',
@@ -2566,11 +2608,11 @@ test('update project: success logs the project and .al', async () => {
 // succeeds anyway (the TD session cwd is the .al folder) but must tell the user, because the
 // recorded path is what the TD GUI would otherwise use.
 test('update project: success with a project Path warning logs and warns', async () => {
-    const warning = 'the .al records project Path="C:/old/CorpusBeta" but the project now lives at ' +
-        '"C:/work/CorpusBeta"; relative source paths were resolved against the project folder';
+    const warning = 'the .al records project Path="D:/old/CorpusBeta-H" but the project now lives at ' +
+        '"Y:/CorpusBeta-H"; relative source paths were resolved against the project folder';
     const { deps, lines, errors, info, warnings } = fakeUpdateProjectDeps({
         ok: true,
-        al: 'C:/work/CorpusBeta/demo_project.al',
+        al: 'Y:/CorpusBeta-H/CorpusBeta.al',
         warning,
     });
     const outcome = await runUpdateProject(deps);
@@ -2580,7 +2622,7 @@ test('update project: success with a project Path warning logs and warns', async
     eq(info.length, 0, 'no "completed" info message when there is a warning');
     eq(warnings.length, 1, 'exactly one warning message');
     includes(warnings[0].message, 'Update Project completed with a warning:');
-    includes(warnings[0].message, 'Path="C:/old/CorpusBeta"');
+    includes(warnings[0].message, 'Path="D:/old/CorpusBeta-H"');
     includes(warnings[0].items.join(','), 'Show Logs');
     eq(lines.length, 2, 'ok line + warning line');
     includes(lines[0], '[updateProject] ok');
@@ -2604,7 +2646,6 @@ test('update project: command wiring writes the failure to the FPGA LSP output c
         output: 'PRJ-1401 : Successfully analyzed 22 source files.\n' +
             "HDL-7225 CRITICAL-WARNING: 'gen_status' is already implicitly declared",
     });
-    useStubServer();
     extension.activate(context);
     await new Promise((resolve) => setTimeout(resolve, 40));
     try {
@@ -2675,7 +2716,6 @@ test('extension: switching the .al project refreshes ChipWatcher (multi-root reg
         return Array.isArray(items) && items.length > 1 ? items[1] : undefined;
     };
 
-    useStubServer();
     extension.activate(context);
     await new Promise((resolve) => setTimeout(resolve, 60));
     try {

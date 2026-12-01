@@ -42,7 +42,7 @@ endif()
 
 project(
     fpga-lsp-cpp
-    VERSION 0.36.5
+    VERSION 0.36.6
     DESCRIPTION "Anlogic TangDynasty FPGA language server (C++23 rewrite of Y:\\fpga-lsp)"
     LANGUAGES C CXX
 )
