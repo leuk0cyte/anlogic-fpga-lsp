@@ -138,6 +138,8 @@ bool AsyncDispatcher::Dispatch(const jsonrpc::Json& message) {
         return inner_.Dispatch(message);
     }
 
+    // 见下方临界区注释：stopping_ 的拒绝响应必须在锁外写。
+    bool reject_stopping = false;
     Task task;
     task.id = *id;
     task.id_key = id->ToJson().dump();
@@ -149,11 +151,18 @@ bool AsyncDispatcher::Dispatch(const jsonrpc::Json& message) {
     {
         std::scoped_lock lock(mutex_);
         if (stopping_) {
-            WriteError(task, jsonrpc::kInternalError, "server is shutting down");
-            return true;
+            // ⚠ 不能在持 mutex_ 时写响应：WriteError -> transport_.WriteMessage
+            //   会取 transport 的写锁，而 worker 线程是「transport 写锁 -> mutex_」
+            //   的反向顺序，构成死锁。这里只标记，出锁后再写。
+            reject_stopping = true;
+        } else {
+            inflight_[task.id_key] = task.cancelled;
+            queue_.push_back(std::move(task));
         }
-        inflight_[task.id_key] = task.cancelled;
-        queue_.push_back(std::move(task));
+    }
+    if (reject_stopping) {
+        WriteError(task, jsonrpc::kInternalError, "server is shutting down");
+        return true;
     }
     g_queued.fetch_add(1);
     g_inflight.fetch_add(1);

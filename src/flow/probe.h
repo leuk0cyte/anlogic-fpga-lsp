@@ -112,12 +112,17 @@ struct DisabledPlan {
     // 规范化后仍能落到 signals 上的条目（整条总线保持基名，单根/范围逐位列出）
     std::vector<std::string> entries;
     // 被 disable 的逐位名字（写法与 signals 里的原样一致，带顶层前缀）
-    std::set<std::string> bits;
+    //
+    // ⚠ 必须用 std::less<> 做透明比较：IsBitDisabled 的入参是 string_view，
+    //   而 Configure 会对每条总线的**每一位**查一次（64 位总线 = 64 次）。
+    //   用默认的 std::less<std::string> 时每次查询都要先构造一个临时 std::string
+    //   （堆分配）；换成 std::less<> 后 contains(string_view) 零分配。
+    std::set<std::string, std::less<>> bits;
     // 不在 signals 里的条目：调用方只告警、**不**判失败（可能清单刚被替换）
     std::vector<std::string> unresolved;
 
     [[nodiscard]] bool IsBitDisabled(std::string_view name) const {
-        return bits.contains(std::string(name));
+        return bits.contains(name);
     }
     [[nodiscard]] bool Any() const { return !bits.empty(); }
 };

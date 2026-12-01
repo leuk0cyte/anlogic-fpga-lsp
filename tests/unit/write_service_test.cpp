@@ -350,3 +350,133 @@ TEST(NeverThrow, SwallowsExceptionsAndKeepsNoexceptContract) {
 }
 
 }  // namespace
+
+// =============================================================================
+//  原子写的失败语义（评审 P0：这是数据丢失级缺口，此前零覆盖）
+// =============================================================================
+//  为什么重要：真实写盘走 temp + rename，任何一步失败都**不能**动到目标文件。
+//  如果实现退化成 truncate-then-write（或用 ofstream 直接打开目标），磁盘满/写一半
+//  失败就会把用户的 user.mdn / .al 变成 0 字节 —— 而现有测试全绿。
+//  这三条用例用注入失败的 Backend 把契约钉死。
+// -----------------------------------------------------------------------------
+
+namespace {
+
+// 可控失败的写后端：包一层 MemoryBackend，按需让 WriteFile / Rename 失败，
+// 同时记录调用序列，便于断言"失败后目标没被碰过"。
+class FlakyBackend final : public fpgalsp::platform::writes::Backend {
+public:
+    std::map<std::string, std::string> files;
+    bool fail_write = false;
+    int rename_failures_left = 0;
+    std::vector<std::string> renames;
+
+    bool WriteFile(const std::string& path, std::string_view bytes) override {
+        if (fail_write) return false;
+        files[path] = std::string(bytes);
+        return true;
+    }
+    bool AppendFile(const std::string& path, std::string_view bytes) override {
+        files[path] += std::string(bytes);
+        return true;
+    }
+    bool EnsureDir(const std::string&) override { return true; }
+    bool Remove(const std::string& path, bool) override {
+        files.erase(path);
+        return true;
+    }
+    bool Rename(const std::string& from, const std::string& to) override {
+        renames.push_back(from + " -> " + to);
+        if (rename_failures_left > 0) {
+            --rename_failures_left;
+            return false;
+        }
+        const auto it = files.find(from);
+        if (it == files.end()) return false;
+        files[to] = it->second;
+        files.erase(it);
+        return true;
+    }
+    bool CopyTo(const std::string& from, const std::string& to) override {
+        const auto it = files.find(from);
+        if (it == files.end()) return false;
+        files[to] = it->second;
+        return true;
+    }
+    bool Exists(const std::string& path) override {
+        return files.contains(path);
+    }
+};
+
+}  // namespace
+
+TEST_F(WriteServiceTest, AtomicWriteFailureKeepsTargetBytesIntact) {
+    auto backend = std::make_unique<FlakyBackend>();
+    FlakyBackend* raw = backend.get();
+    fpgalsp::platform::writes::SetBackendForTest(std::move(backend));
+
+    const std::string target = "C:/proj/chip_debugger/user.mdn";
+    raw->files[target] = "mark_debug { a[0] }";  // 既有内容
+
+    // 写 temp 就失败（模拟磁盘满 / 权限不足）
+    raw->fail_write = true;
+    const auto result = fpgalsp::platform::writes::Write(
+        project_, target, "mark_debug { b[9] }", {.caller = "t.atomic"});
+
+    EXPECT_FALSE(result.ok) << "写失败必须报错，不能静默成功";
+    EXPECT_FALSE(result.error.empty()) << "必须给出失败原因";
+    // 核心断言：目标文件**逐字节**保持原样
+    ASSERT_TRUE(raw->files.contains(target)) << "目标文件不能被删掉";
+    EXPECT_EQ(raw->files[target], "mark_debug { a[0] }")
+        << "原子写失败后目标内容必须原封不动（数据丢失级契约）";
+    // 不能留下临时文件
+    for (const auto& [path, _] : raw->files) {
+        EXPECT_EQ(path.find(".tmp-"), std::string::npos)
+            << "失败后不得残留临时文件: " << path;
+    }
+    fpgalsp::platform::writes::ResetBackendForTest();
+}
+
+TEST_F(WriteServiceTest, AtomicWriteRenameExhaustionKeepsTargetAndCleansTemp) {
+    auto backend = std::make_unique<FlakyBackend>();
+    FlakyBackend* raw = backend.get();
+    fpgalsp::platform::writes::SetBackendForTest(std::move(backend));
+
+    // 必须落在合法 root（state_）内，否则写服务在策略层就拒绝，走不到 AtomicWrite。
+    const std::string target = state_ + "/cache/atomic.mdn";
+    raw->files[target] = "ORIGINAL";
+
+    // temp 写成功，但 rename 三次全失败（真实场景：杀软/编辑器占着句柄）
+    raw->rename_failures_left = 3;
+    const auto result = fpgalsp::platform::writes::Write(
+        project_, target, "NEW", {.caller = "t.atomic"});
+
+    EXPECT_FALSE(result.ok);
+    ASSERT_TRUE(raw->files.contains(target));
+    EXPECT_EQ(raw->files[target], "ORIGINAL")
+        << "rename 全失败后目标必须是原内容，不能是半截或空文件";
+    EXPECT_EQ(raw->renames.size(), 3u) << "应当重试 3 次";
+    for (const auto& [path, _] : raw->files) {
+        EXPECT_EQ(path.find(".tmp-"), std::string::npos)
+            << "重试耗尽后必须清掉临时文件: " << path;
+    }
+    fpgalsp::platform::writes::ResetBackendForTest();
+}
+
+TEST_F(WriteServiceTest, AtomicWriteRenameRetrySucceedsAfterTransientFailure) {
+    auto backend = std::make_unique<FlakyBackend>();
+    FlakyBackend* raw = backend.get();
+    fpgalsp::platform::writes::SetBackendForTest(std::move(backend));
+
+    const std::string target = state_ + "/cache/atomic.mdn";
+    raw->files[target] = "OLD";
+    raw->rename_failures_left = 1;  // 第一次失败，第二次成功
+
+    const auto result = fpgalsp::platform::writes::Write(
+        project_, target, "NEW", {.caller = "t.atomic"});
+
+    EXPECT_TRUE(result.ok) << "重试应当把瞬时失败救回来";
+    EXPECT_EQ(raw->files[target], "NEW");
+    EXPECT_EQ(raw->renames.size(), 2u);
+    fpgalsp::platform::writes::ResetBackendForTest();
+}

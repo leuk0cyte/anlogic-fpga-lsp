@@ -1462,3 +1462,61 @@ TEST(PlatformNumber, ParseDecimalIsStrict) {
     ASSERT_TRUE(ParseDecimal<unsigned short>("65535").has_value());
     EXPECT_EQ(ParseDecimal<unsigned short>("65535").value(), 65535);
 }
+
+// =============================================================================
+//  bit_has_watcher 的有界分块扫描（评分 P-1 的修法验证）
+// =============================================================================
+//  Status() 原来用 ReadText(bid).contains("U_cwc_ram") —— .bid 可达数十 MB，
+//  而 Status 是 UI 轮询路径。改成 64 KB 分块扫描后必须保证语义等价：
+//  跨块边界的匹配不能漏。这三个用例钉住 (开头 / 跨界 / 不存在) 三种位置。
+// -----------------------------------------------------------------------------
+
+namespace {
+
+// 造一份 size 字节的 .bid，needle 放在指定的字节偏移上。
+std::string MakeBidWithMarker(std::size_t size, std::size_t marker_at,
+                              const std::string& needle = "U_cwc_ram") {
+    std::string body(size, 'x');
+    if (marker_at + needle.size() <= size) {
+        body.replace(marker_at, needle.size(), needle);
+    }
+    return body;
+}
+
+}  // namespace
+
+TEST(ProbeStatus, BitHasWatcherFindsMarkerAtFileStart) {
+    ScopedTempDir temp("status_bid_head");
+    const fpgalsp::project::Project project = MakeProject(temp.path());
+    Write(fpgalsp::probe::MdnPath(project), kRealMdn);
+    const std::string bid =
+        fpgalsp::probe::RunsDir(project) + "/phy_1/" + project.name + "_inst.bid";
+    Write(bid, MakeBidWithMarker(200 * 1024, 0));
+    const auto status = fpgalsp::probe::Status(project);
+    EXPECT_TRUE(status.value("bit_has_watcher", false)) << status.dump();
+}
+
+TEST(ProbeStatus, BitHasWatcherFindsMarkerAcrossChunkBoundary) {
+    ScopedTempDir temp("status_bid_edge");
+    const fpgalsp::project::Project project = MakeProject(temp.path());
+    Write(fpgalsp::probe::MdnPath(project), kRealMdn);
+    const std::string bid =
+        fpgalsp::probe::RunsDir(project) + "/phy_1/" + project.name + "_inst.bid";
+    // 分块大小是 64 KiB；把 marker 放在边界前 4 字节处，让它跨越块边界。
+    constexpr std::size_t kChunk = 64 * 1024;
+    Write(bid, MakeBidWithMarker(200 * 1024, kChunk - 4));
+    const auto status = fpgalsp::probe::Status(project);
+    EXPECT_TRUE(status.value("bit_has_watcher", false))
+        << "跨块的子串必须能被找到（分块扫描的重叠窗口）: " << status.dump();
+}
+
+TEST(ProbeStatus, BitHasWatcherIsFalseWhenMarkerAbsent) {
+    ScopedTempDir temp("status_bid_none");
+    const fpgalsp::project::Project project = MakeProject(temp.path());
+    Write(fpgalsp::probe::MdnPath(project), kRealMdn);
+    const std::string bid =
+        fpgalsp::probe::RunsDir(project) + "/phy_1/" + project.name + "_inst.bid";
+    Write(bid, std::string(200 * 1024, 'y'));
+    const auto status = fpgalsp::probe::Status(project);
+    EXPECT_FALSE(status.value("bit_has_watcher", true)) << status.dump();
+}

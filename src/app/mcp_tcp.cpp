@@ -239,16 +239,19 @@ class McpTcpHost::Impl {
 
     unsigned short actual_port() const { return actual_port_; }
 
-    // 兜底：main 一定会调 Shutdown()；万一没有，别让 joinable thread 在析构里 terminate。
-    ~Impl() {
-        if (thread_.joinable()) thread_.detach();
-        for (std::thread& worker : sessions_) {
-            if (worker.joinable()) worker.detach();
-        }
-    }
+    // Shutdown 只允许真正执行一次（析构也会调它）。
+    std::atomic<bool> shutdown_started_{false};
+
+    // ⚠ 不能 detach：会话线程会访问 this->sessions_mutex_ / active_ / logger，
+    //   detach 后 Impl 一旦析构就是 use-after-free。这里统一走 Shutdown()
+    //   （join 全部线程）；Shutdown 自身幂等，重复调用安全。
+    ~Impl() { Shutdown(); }
 
     void Shutdown() {
 #ifdef _WIN32
+        // 幂等：析构函数也会调用本函数，重复执行会让 WSACleanup 多减一次引用计数。
+        bool expected = false;
+        if (!shutdown_started_.compare_exchange_strong(expected, true)) return;
         stop_.store(true);
         // 先叫醒 WSAPoll，再关 socket：否则关闭中的 socket 会让 poll 以错误返回，
         // 虽然也能靠 stop_ 退出，但这属于"靠运气"，不是"靠设计"。

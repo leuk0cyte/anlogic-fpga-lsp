@@ -4,6 +4,7 @@
 //  约定与 flow 其它文件一致：**不抛异常**，失败都体现在返回的 JSON / error 字段里。
 // =============================================================================
 
+#include <fstream>
 #include "flow/probe.h"
 
 #include <algorithm>
@@ -960,6 +961,38 @@ std::string ChipDebuggerDir(const project::Project& project) {
     return Slashes(project.dir + "/chip_debugger");
 }
 
+// 在文件里找子串，**不把整份文件读进内存**。
+//
+// 为什么需要它：`probe::Status` 只想知道 `_inst.bid`（phy 阶段的器件实例映射，
+// 实测可达数十 MB）里有没有 `U_cwc_ram` 这个标记，却用 `ReadText(bid).contains()`
+// 整份读入 —— 而 Status 是 UI 轮询路径（面板 refresh / append / remove / capture
+// 之后都会走），一次 append 动作会命中 2–3 次。
+//
+// 语义与 std::string::contains 一致：分块读取，块与块之间保留 needle.size()-1 的
+// 重叠窗口，因此跨块边界的匹配不会被漏掉。读失败（不存在 / 打不开）返回 false。
+bool FileContainsInBoundedChunks(const std::string& path, std::string_view needle) {
+    if (needle.empty()) return true;
+    std::ifstream in(std::filesystem::path(path), std::ios::binary);
+    if (!in) return false;
+    constexpr std::size_t kChunk = 64 * 1024;
+    std::string carry;      // 上一块的尾部（最多 needle.size()-1 字节）
+    carry.reserve(needle.size() - 1);
+    std::string chunk;
+    chunk.resize(kChunk);
+    while (in) {
+        in.read(chunk.data(), static_cast<std::streamsize>(kChunk));
+        const auto got = static_cast<std::size_t>(in.gcount());
+        if (got == 0) break;
+        std::string window = carry;
+        window.append(chunk.data(), got);
+        if (window.find(needle) != std::string::npos) return true;
+        // 保留尾部，供下一次拼接
+        const std::size_t keep =
+            std::min(window.size(), needle.size() - 1);
+        carry.assign(window, window.size() - keep, keep);
+    }
+    return false;
+}
 std::string MdnPath(const project::Project& project) {
     return ChipDebuggerDir(project) + "/user.mdn";
 }
@@ -3143,9 +3176,10 @@ jsonrpc::Json Status(const project::Project& project) {
                 " watchers (one per clock domain); capture one instance at a time with "
                 "fpga_probe_capture{instance:\"...\"}";
         }
+        // 只判子串存在性：有界分块扫描，别把 MB 级的 .bid 整份读进内存。
         bool bit_has_watcher = false;
         const std::string bid = RunsDir(project) + "/phy_1/" + project.name + "_inst.bid";
-        if (IsFile(bid) && ReadText(bid).contains("U_cwc_ram")) {
+        if (IsFile(bid) && FileContainsInBoundedChunks(bid, "U_cwc_ram")) {
             bit_has_watcher = true;
         }
         out["bit_has_watcher"] = bit_has_watcher;

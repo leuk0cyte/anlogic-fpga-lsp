@@ -122,6 +122,12 @@ struct TdSession::Impl {
     std::string buffer;  // 累积的 stdout 字节
     std::string work_dir;  // D-3：本会话实际使用的 cwd（空 = 未能创建）
     std::mutex io_mutex;
+    // 句柄/生命周期状态锁：Kill() 可能被 CancelToken 的 kill hook（调用线程）
+    // 和看门狗线程**同时**调用，而 Kill() 要「判空 -> CloseHandle -> 置空」。
+    // 不加锁时第二次 CloseHandle 后 TerminateJobObject 会拿到已关闭/被复用的
+    // 句柄值 —— Windows 上这是典型的 handle-reuse 破坏，可能终止无关进程。
+    // 同一把锁也保护 relocated（RelocateSessionFiles 可能被两个线程同时进入）。
+    std::mutex handle_mutex;
     unsigned long pid = 0;
     // 会话日志外移：目标目录 + 会话开始前 cwd 里已有的那些文件名（那些不是本次产生的）
     std::string log_dir;
@@ -132,6 +138,11 @@ struct TdSession::Impl {
     // 只用"文件是否在会话开始时就存在"做判据（不做时间比较：TD 的日志名带的是它自己的
     // 启动时间，不是我们的会话时间；而且同一目录可能被多个会话共用）。
     void RelocateSessionFiles() {
+        // ⚠ 整个函数串行化：看门狗线程与 CancelToken 的 kill hook 可能同时调
+        //   Kill() -> RelocateSessionFiles()。不加锁时两个线程都会看到
+        //   relocated == false，第二次 rename 失败后退回 Copy+remove，对已经
+        //   被移走的文件操作。
+        std::scoped_lock guard(handle_mutex);
         if (relocated || log_dir.empty() || work_dir.empty()) return;
         relocated = true;
 #ifdef _WIN32
@@ -522,18 +533,24 @@ bool TdSession::Alive() const {
 
 void TdSession::Kill() {
     if (impl_ == nullptr) return;
+    // ⚠ 必须串行化：CancelToken 的 kill hook 与看门狗线程可能同时进来。
+    //   job/process 的「判空 -> 用 -> 置空」是一组不可分割的操作，否则第二次
+    //   CloseHandle 之后句柄值可能被系统复用，TerminateJobObject 打到别的进程上。
+    {
+        std::scoped_lock guard(impl_->handle_mutex);
 #ifdef _WIN32
-    if (impl_->job != nullptr) {
-        // KILL_ON_JOB_CLOSE：关掉 job 即杀掉整棵进程树
-        TerminateJobObject(impl_->job, 1);
-        CloseHandle(impl_->job);
-        impl_->job = nullptr;
-    }
-    if (impl_->process != nullptr) {
-        TerminateProcess(impl_->process, 1);
-    }
+        if (impl_->job != nullptr) {
+            // KILL_ON_JOB_CLOSE：关掉 job 即杀掉整棵进程树
+            TerminateJobObject(impl_->job, 1);
+            CloseHandle(impl_->job);
+            impl_->job = nullptr;
+        }
+        if (impl_->process != nullptr) {
+            TerminateProcess(impl_->process, 1);
+        }
 #endif
-    impl_->alive = false;
+        impl_->alive = false;
+    }
     // 会话结束：把这次新产生的 td_*.log/.logw、minidump-*.dmp 从 cwd 挪到
     // options.log_dir（通常是 `<al>/log`，和 TD GUI 的日志放一起）。
     impl_->RelocateSessionFiles();

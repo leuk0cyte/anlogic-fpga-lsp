@@ -1,7 +1,7 @@
 // =============================================================================
 //  src/flow/flow_runner.cpp —— Flow 引擎实现
 // =============================================================================
-//  逐条对照 %PYREF%\fpgalsp\flow.py::FlowRunner 实现。
+//  逐条对照 Y:\fpga-lsp\fpgalsp\flow.py::FlowRunner 实现。
 //  Python 用异常表达失败（TdError）；这里改成显式的 Failure 返回值，
 //  因为整个 worker 跑在独立线程里，异常逃出线程会直接 terminate 进程。
 // =============================================================================
@@ -11,6 +11,7 @@
 #define _CRT_SECURE_NO_WARNINGS 1
 #endif
 
+#include <fstream>
 #include "flow/flow_runner.h"
 
 #include "platform/path.h"  // state_dir()（Wave 3 / W1：状态目录可外移）
@@ -196,6 +197,29 @@ std::string Hex8(unsigned long long value) {
     return std::format("{:08x}", value);
 }
 
+// 只读文件尾部 n 字节（不读全文）。
+//
+// 为什么需要它：心跳线程每 1.5 s 都要看 run.log 的尾部来判断进度/告警，
+// 而原实现是 ReadTextFile(全文) -> NormaliseNewlines(再整份拷) -> 才截最后 20000
+// 字符。一次 phy 流程 300+ 次 tick，每次都在 MB 级日志上做全量读写，
+// 与 worker 线程抢同一块缓存和分配器。
+//
+// 按字节截断是安全的：这段文本只用于正则匹配与进度检测，不参与 UTF-8 校验，
+// 也不直接展示给用户。
+std::string ReadTextFileTail(const std::string& path, std::size_t max_bytes) {
+    std::ifstream in(std::filesystem::path(path), std::ios::binary);
+    if (!in) return std::string();
+    in.seekg(0, std::ios::end);
+    const auto size = static_cast<std::size_t>(in.tellg());
+    const std::size_t want = size > max_bytes ? max_bytes : size;
+    const std::size_t from = size - want;
+    in.seekg(static_cast<std::streamoff>(from), std::ios::beg);
+    std::string out;
+    out.resize(want);
+    in.read(out.data(), static_cast<std::streamsize>(want));
+    out.resize(static_cast<std::size_t>(in.gcount()));
+    return out;
+}
 std::string NormaliseNewlines(std::string_view text) {
     std::string out(text);
     for (char& c : out) {
@@ -1417,12 +1441,12 @@ struct FlowRunner::Impl {
             }
 
             std::vector<std::string> tail;
-            if (!log_path.empty() && IsFile(log_path)) {
-                const std::string text = ReadTextFile(log_path);
+            // log_path 已在上面用 IsFile 选过，这里不再重复 stat。
+            if (!log_path.empty()) {
+                // 只读尾部 20000 字节（原实现读全文再截，长流程里是 MB 级的重复 IO）。
+                const std::string text = ReadTextFileTail(log_path, 20000);
                 const std::string normalised = NormaliseNewlines(text);
-                // 只取最后 20000 字符当作 tail（对应 Python seek(size-20000)）
-                const std::size_t from =
-                    normalised.size() > 20000 ? normalised.size() - 20000 : 0;
+                const std::size_t from = 0;
                 std::size_t start = from;
                 while (start <= normalised.size()) {
                     const std::size_t pos = normalised.find('\n', start);
