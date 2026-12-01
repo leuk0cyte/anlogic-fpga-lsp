@@ -244,7 +244,7 @@ def main() -> int:
     parser.add_argument("--server", required=True, help="fpgalsp-native.exe 路径")
     parser.add_argument(
         "--root",
-        default=str(Path(__file__).resolve().parents[1] / "gate-corpus" / "mb252_unit"),
+        default=str(Path(__file__).resolve().parents[1] / "gate-corpus" / "corpus_alpha"),
         help="工程根（默认用只读门禁语料）",
     )
     args = parser.parse_args()
