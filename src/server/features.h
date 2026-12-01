@@ -61,15 +61,16 @@ Json InlayHints(const hdl::HdlIndex& index, std::string_view path);
 Json Completion(const hdl::HdlIndex& index, std::string_view path, std::string_view text,
                 int line, int character);
 
-// 同上，但直接返回**紧凑 JSON 的 result 片段**（`{"isIncomplete":false,"items":[...]}`）。
+// completion 的**唯一实现**，返回紧凑 JSON 的 result 片段
+// （`{"isIncomplete":false,"items":[...]}`）。
 //
 // 为什么要这个重载：completion 一次要返回 800+ 同构条目，走 Json DOM 建数组的成本
 // （每个 object 3–5 次堆分配、共约 4000–5000 次 malloc/free）占了整个 handler 的
 // 绝大部分。这里改成"模块动态生成 + 745/48 条常量用预序列化片段做字符串拼接"，
 // 结果交给 HandlerResult::OkRaw → WriteRawMessage 直写帧，完全不碰 Json DOM。
 //
-// **契约**：与 Completion 的输出等价（单测 FeaturesCompletionBody.MatchesJsonVariant
-// 用 Json 相等性钉住）。改动其中一个必须同步另一个。
+// 这是 completion 的**唯一生产者**：`Completion()`（MCP 用的 Json 形态）现在只是
+// `Json::parse(CompletionBody(...))` 的薄包装，不存在第二份实现。
 std::string CompletionBody(const hdl::HdlIndex& index, std::string_view path,
                            std::string_view text, int line, int character);
 

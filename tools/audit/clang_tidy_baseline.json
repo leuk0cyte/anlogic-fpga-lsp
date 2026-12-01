@@ -1,14 +1,14 @@
 {
  "schema": 1,
- "generated": "2026-11-23T04:24:24+0800",
+ "generated": "2026-12-01T12:41:01+0800",
  "tool": "LLVM 23.1.5",
  "config": ".clang-tidy",
  "config_sha1": "d86d7a7e8828850aa915ed1dde75ffc07892a838",
  "header_filter": ".*[/\\\\]src[/\\\\].*",
  "tu_count": 67,
- "diag_count": 142,
+ "diag_count": 144,
  "counts_by_check": {
-  "bugprone-exception-escape": 30,
+  "bugprone-exception-escape": 31,
   "modernize-avoid-c-arrays": 22,
   "bugprone-empty-catch": 17,
   "performance-no-automatic-move": 14,
@@ -29,11 +29,12 @@
   "cert-err33-c": 1,
   "clang-analyzer-core.uninitialized.UndefReturn": 1,
   "clang-analyzer-cplusplus.Move": 1,
+  "clang-analyzer-optin.performance.Padding": 1,
   "performance-unnecessary-value-param": 1
  },
  "counts_by_file": {
+  "src/app/mcp_tcp.cpp": 13,
   "src/flow/flow_runner.cpp": 13,
-  "src/app/mcp_tcp.cpp": 11,
   "src/mcp/bridge.cpp": 11,
   "src/flow/probe.cpp": 8,
   "src/platform/write_service.cpp": 7,
@@ -118,7 +119,23 @@
   },
   {
    "file": "src/app/mcp_tcp.cpp",
-   "line": 300,
+   "line": 140,
+   "col": 19,
+   "check": "clang-analyzer-optin.performance.Padding",
+   "sev": "warning",
+   "msg": "Excessive padding in 'class fpgalsp::app::McpTcpHost::Impl' (33 padding bytes, where 1 is optimal). Optimal fields order: shared_, listen_, wake_, thread_, clients_, sessions_, root_, token_, endpoint_path_, sessions_mutex_, max_clients_, active_, wake_addr_, actual_port_, shutdown_started_, allow_flow_, allow_write_, stop_, require_token_, consider reordering the fields or adding explicit padding members"
+  },
+  {
+   "file": "src/app/mcp_tcp.cpp",
+   "line": 248,
+   "col": 5,
+   "check": "bugprone-exception-escape",
+   "sev": "warning",
+   "msg": "an exception may be thrown in function '~Impl' which should not throw exceptions"
+  },
+  {
+   "file": "src/app/mcp_tcp.cpp",
+   "line": 303,
    "col": 13,
    "check": "modernize-avoid-c-arrays",
    "sev": "warning",
@@ -126,31 +143,15 @@
   },
   {
    "file": "src/app/mcp_tcp.cpp",
-   "line": 311,
+   "line": 314,
    "col": 18,
    "check": "bugprone-signed-bitwise",
    "sev": "warning",
    "msg": "use of a signed integer operand with a binary bitwise operator"
-  },
-  {
-   "file": "src/app/mcp_tcp.cpp",
-   "line": 312,
-   "col": 17,
-   "check": "modernize-avoid-c-arrays",
-   "sev": "warning",
-   "msg": "do not declare C-style arrays, use 'std::array' instead"
   },
   {
    "file": "src/app/mcp_tcp.cpp",
    "line": 315,
-   "col": 18,
-   "check": "bugprone-signed-bitwise",
-   "sev": "warning",
-   "msg": "use of a signed integer operand with a binary bitwise operator"
-  },
-  {
-   "file": "src/app/mcp_tcp.cpp",
-   "line": 340,
    "col": 17,
    "check": "modernize-avoid-c-arrays",
    "sev": "warning",
@@ -158,7 +159,23 @@
   },
   {
    "file": "src/app/mcp_tcp.cpp",
-   "line": 410,
+   "line": 318,
+   "col": 18,
+   "check": "bugprone-signed-bitwise",
+   "sev": "warning",
+   "msg": "use of a signed integer operand with a binary bitwise operator"
+  },
+  {
+   "file": "src/app/mcp_tcp.cpp",
+   "line": 343,
+   "col": 17,
+   "check": "modernize-avoid-c-arrays",
+   "sev": "warning",
+   "msg": "do not declare C-style arrays, use 'std::array' instead"
+  },
+  {
+   "file": "src/app/mcp_tcp.cpp",
+   "line": 413,
    "col": 13,
    "check": "modernize-avoid-c-arrays",
    "sev": "warning",
@@ -166,7 +183,7 @@
   },
   {
    "file": "src/app/mcp_tcp.cpp",
-   "line": 564,
+   "line": 567,
    "col": 9,
    "check": "modernize-avoid-c-arrays",
    "sev": "warning",
@@ -174,7 +191,7 @@
   },
   {
    "file": "src/app/mcp_tcp.cpp",
-   "line": 591,
+   "line": 594,
    "col": 19,
    "check": "bugprone-empty-catch",
    "sev": "warning",
@@ -182,7 +199,7 @@
   },
   {
    "file": "src/app/mcp_tcp.cpp",
-   "line": 605,
+   "line": 608,
    "col": 5,
    "check": "modernize-avoid-c-arrays",
    "sev": "warning",
@@ -278,7 +295,7 @@
   },
   {
    "file": "src/constraints/sdc.cpp",
-   "line": 1227,
+   "line": 1232,
    "col": 15,
    "check": "modernize-avoid-c-arrays",
    "sev": "warning",
@@ -286,7 +303,7 @@
   },
   {
    "file": "src/constraints/sdc.cpp",
-   "line": 1492,
+   "line": 1497,
    "col": 63,
    "check": "bugprone-unchecked-optional-access",
    "sev": "warning",
@@ -310,7 +327,7 @@
   },
   {
    "file": "src/flow/flow_runner.cpp",
-   "line": 282,
+   "line": 306,
    "col": 11,
    "check": "bugprone-empty-catch",
    "sev": "warning",
@@ -318,7 +335,7 @@
   },
   {
    "file": "src/flow/flow_runner.cpp",
-   "line": 295,
+   "line": 319,
    "col": 11,
    "check": "bugprone-empty-catch",
    "sev": "warning",
@@ -326,7 +343,7 @@
   },
   {
    "file": "src/flow/flow_runner.cpp",
-   "line": 579,
+   "line": 603,
    "col": 15,
    "check": "bugprone-empty-catch",
    "sev": "warning",
@@ -334,7 +351,7 @@
   },
   {
    "file": "src/flow/flow_runner.cpp",
-   "line": 618,
+   "line": 642,
    "col": 11,
    "check": "bugprone-empty-catch",
    "sev": "warning",
@@ -342,7 +359,7 @@
   },
   {
    "file": "src/flow/flow_runner.cpp",
-   "line": 959,
+   "line": 983,
    "col": 20,
    "check": "clang-analyzer-deadcode.DeadStores",
    "sev": "warning",
@@ -350,7 +367,7 @@
   },
   {
    "file": "src/flow/flow_runner.cpp",
-   "line": 1590,
+   "line": 1614,
    "col": 23,
    "check": "bugprone-empty-catch",
    "sev": "warning",
@@ -358,7 +375,7 @@
   },
   {
    "file": "src/flow/flow_runner.cpp",
-   "line": 1692,
+   "line": 1716,
    "col": 10,
    "check": "bugprone-exception-escape",
    "sev": "warning",
@@ -366,7 +383,7 @@
   },
   {
    "file": "src/flow/flow_runner.cpp",
-   "line": 1713,
+   "line": 1737,
    "col": 15,
    "check": "bugprone-empty-catch",
    "sev": "warning",
@@ -374,7 +391,7 @@
   },
   {
    "file": "src/flow/flow_runner.cpp",
-   "line": 1724,
+   "line": 1748,
    "col": 11,
    "check": "bugprone-empty-catch",
    "sev": "warning",
@@ -382,15 +399,15 @@
   },
   {
    "file": "src/flow/flow_runner.cpp",
-   "line": 1859,
+   "line": 1883,
    "col": 33,
    "check": "bugprone-exception-escape",
    "sev": "warning",
-   "msg": "an exception may be thrown in function '(lambda at Y:\\fpga-lsp-cpp\\src\\flow\\flow_runner.cpp:1859:33)' which should not throw exceptions"
+   "msg": "an exception may be thrown in function '(lambda at Y:\\fpga-lsp-cpp\\src\\flow\\flow_runner.cpp:1883:33)' which should not throw exceptions"
   },
   {
    "file": "src/flow/flow_runner.cpp",
-   "line": 1873,
+   "line": 1897,
    "col": 15,
    "check": "bugprone-empty-catch",
    "sev": "warning",
@@ -398,7 +415,7 @@
   },
   {
    "file": "src/flow/flow_runner.cpp",
-   "line": 1878,
+   "line": 1902,
    "col": 15,
    "check": "bugprone-empty-catch",
    "sev": "warning",
@@ -406,7 +423,7 @@
   },
   {
    "file": "src/flow/probe.cpp",
-   "line": 158,
+   "line": 159,
    "col": 5,
    "check": "cert-err33-c",
    "sev": "warning",
@@ -414,7 +431,7 @@
   },
   {
    "file": "src/flow/probe.cpp",
-   "line": 443,
+   "line": 444,
    "col": 87,
    "check": "performance-no-automatic-move",
    "sev": "warning",
@@ -422,7 +439,7 @@
   },
   {
    "file": "src/flow/probe.cpp",
-   "line": 446,
+   "line": 447,
    "col": 31,
    "check": "performance-no-automatic-move",
    "sev": "warning",
@@ -430,7 +447,7 @@
   },
   {
    "file": "src/flow/probe.cpp",
-   "line": 448,
+   "line": 449,
    "col": 40,
    "check": "performance-no-automatic-move",
    "sev": "warning",
@@ -438,7 +455,7 @@
   },
   {
    "file": "src/flow/probe.cpp",
-   "line": 452,
+   "line": 453,
    "col": 27,
    "check": "performance-no-automatic-move",
    "sev": "warning",
@@ -446,7 +463,7 @@
   },
   {
    "file": "src/flow/probe.cpp",
-   "line": 2948,
+   "line": 2989,
    "col": 12,
    "check": "performance-no-automatic-move",
    "sev": "warning",
@@ -454,7 +471,7 @@
   },
   {
    "file": "src/flow/probe.cpp",
-   "line": 3028,
+   "line": 3069,
    "col": 39,
    "check": "bugprone-branch-clone",
    "sev": "warning",
@@ -462,7 +479,7 @@
   },
   {
    "file": "src/flow/probe.cpp",
-   "line": 3838,
+   "line": 3904,
    "col": 46,
    "check": "bugprone-signed-bitwise",
    "sev": "warning",
@@ -638,7 +655,7 @@
   },
   {
    "file": "src/hdl/hdl_index.h",
-   "line": 455,
+   "line": 461,
    "col": 8,
    "check": "bugprone-exception-escape",
    "sev": "warning",
@@ -678,7 +695,7 @@
   },
   {
    "file": "src/mcp/bridge.cpp",
-   "line": 867,
+   "line": 868,
    "col": 16,
    "check": "performance-no-automatic-move",
    "sev": "warning",
@@ -686,7 +703,7 @@
   },
   {
    "file": "src/mcp/bridge.cpp",
-   "line": 979,
+   "line": 980,
    "col": 37,
    "check": "bugprone-branch-clone",
    "sev": "warning",
@@ -694,7 +711,7 @@
   },
   {
    "file": "src/mcp/bridge.cpp",
-   "line": 1112,
+   "line": 1113,
    "col": 80,
    "check": "bugprone-unchecked-optional-access",
    "sev": "warning",
@@ -702,7 +719,7 @@
   },
   {
    "file": "src/mcp/bridge.cpp",
-   "line": 1162,
+   "line": 1163,
    "col": 15,
    "check": "modernize-avoid-c-arrays",
    "sev": "warning",
@@ -710,7 +727,7 @@
   },
   {
    "file": "src/mcp/bridge.cpp",
-   "line": 3135,
+   "line": 3136,
    "col": 23,
    "check": "modernize-avoid-c-arrays",
    "sev": "warning",
@@ -718,7 +735,7 @@
   },
   {
    "file": "src/mcp/bridge.cpp",
-   "line": 4243,
+   "line": 4244,
    "col": 11,
    "check": "bugprone-empty-catch",
    "sev": "warning",
@@ -726,7 +743,7 @@
   },
   {
    "file": "src/mcp/bridge.cpp",
-   "line": 4828,
+   "line": 4829,
    "col": 19,
    "check": "modernize-avoid-c-arrays",
    "sev": "warning",
@@ -734,7 +751,7 @@
   },
   {
    "file": "src/mcp/bridge.cpp",
-   "line": 4865,
+   "line": 4866,
    "col": 19,
    "check": "modernize-avoid-c-arrays",
    "sev": "warning",
@@ -998,7 +1015,7 @@
   },
   {
    "file": "src/server/features.cpp",
-   "line": 138,
+   "line": 142,
    "col": 20,
    "check": "performance-faster-string-find,performance-prefer-single-char-overloads",
    "sev": "warning",
@@ -1006,7 +1023,7 @@
   },
   {
    "file": "src/server/features.cpp",
-   "line": 152,
+   "line": 159,
    "col": 38,
    "check": "performance-no-automatic-move",
    "sev": "warning",
@@ -1014,7 +1031,7 @@
   },
   {
    "file": "src/server/features.cpp",
-   "line": 157,
+   "line": 164,
    "col": 12,
    "check": "performance-no-automatic-move",
    "sev": "warning",
@@ -1022,7 +1039,7 @@
   },
   {
    "file": "src/server/features.cpp",
-   "line": 699,
+   "line": 776,
    "col": 22,
    "check": "bugprone-use-after-move",
    "sev": "warning",
@@ -1126,7 +1143,7 @@
   },
   {
    "file": "src/td/td_session.cpp",
-   "line": 169,
+   "line": 180,
    "col": 21,
    "check": "clang-analyzer-deadcode.DeadStores",
    "sev": "warning",
@@ -1134,7 +1151,7 @@
   },
   {
    "file": "src/td/td_session.cpp",
-   "line": 421,
+   "line": 432,
    "col": 12,
    "check": "bugprone-exception-escape",
    "sev": "warning",
@@ -1142,7 +1159,7 @@
   },
   {
    "file": "src/td/td_session.cpp",
-   "line": 567,
+   "line": 584,
    "col": 5,
    "check": "clang-analyzer-core.uninitialized.UndefReturn",
    "sev": "warning",

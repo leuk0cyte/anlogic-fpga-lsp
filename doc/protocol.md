@@ -70,9 +70,9 @@ handler 直接拼出紧凑 JSON 的 result 文本
 800+ 条同构条目，构造 Json 数组本身（每个 object 3–5 次堆分配）就是全部成本 ——
 实测 **0.556 ms → 0.029 ms（−94.8%）**，字节数完全相同。
 
-**契约**：`CompletionBody` 与 `Completion`（Json 版，MCP 仍在用）的输出必须逐字段
-等价，由单测 `FeaturesCompletionBody.MatchesJsonVariant*` 用 Json 相等性钉住；
-改一个必须同步另一个。
+**单一生产者**：`CompletionBody` 是唯一实现；`Completion()`（MCP 用的 Json 形态）
+只是 `Json::parse(CompletionBody(...))` 的薄包装。MCP 侧因此每次多一次 parse
+（30 KB ≈ 0.36 ms，实测）—— MCP 是 agent 驱动的工具调用，LSP 每键路径不付这个钱。
 
 ## 日志纪律
 

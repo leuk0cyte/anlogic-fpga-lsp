@@ -379,18 +379,10 @@ Json InlayHints(const HdlIndex& index, std::string_view path) {
 
 namespace {
 
-// 745 器件原语 + 48 Verilog 关键字的候选 JSON **是常量**，但旧实现每请求都重新构造
-// 一遍（P2-A 实测：每键 completion 1.8–2.0 ms，空前缀时会造 793 个 Json 对象）。
-// 这里在建表时一次性造好，请求期只做"按前缀挑 + 拷贝命中的那几项"。
-struct StaticCandidates {
-    Json primitives;
-    Json keywords;
-};
-
-// 同一批常量的**预序列化**形态（给 CompletionBody 的直通路径用）。
+// 常量的**预序列化**形态（CompletionBody 的唯一数据源；原先还有一份 Json 表，方案 B 删除）。
 //
-//   items        每条候选的紧凑 JSON 文本（`{"label":"AND2","kind":3}`，不含分隔逗号）
-//   names_lower  与 items 同序的小写 label，用于前缀过滤
+//   *_items        每条候选的紧凑 JSON 文本（`{"label":"AND2","kind":3}`，不含分隔逗号）
+//   *_names_lower  与 items 同序的小写 label，用于前缀过滤
 //
 // 这样请求期只做"筛 + 拼接字符串"，完全不碰 Json DOM：815 个 object 的构造与析构
 // （每次 3–5 次堆分配）直接消失。
@@ -406,42 +398,6 @@ std::string CandidateItemText(std::string_view label, int kind) {
     item["label"] = label;
     item["kind"] = kind;
     return jsonrpc::Serialize(item, /*compact=*/true);
-}
-
-const StaticCandidates& StaticCandidateTables() {
-    static const StaticCandidates tables = [] {
-        StaticCandidates result;
-        result.primitives = Json::array();
-        auto& primitive_items = result.primitives.get_ref<Json::array_t&>();
-        const auto& primitives = hdl::DevicePrimitives();
-        primitive_items.reserve(primitives.size());
-        for (const std::string& primitive : primitives) {
-            Json item = Json::object();
-            item["label"] = primitive;
-            item["kind"] = 3;  // Method/Function
-            // ⚠ 不再带 `detail: "Device primitive"`（2026-12-01）。
-            //   745 条原语各带一条**完全相同**的 30 字节 detail，占整包 39.8%
-            //   （22,350 B / 56,109 B）。LSP 客户端对每个 item 只显示 label + detail，
-            //   而"这是器件原语"完全能由 kind==3 或分组表达；删掉后：
-            //     * completion 载荷 56.1 KB → 33.8 KB（−40%）
-            //     * 少 745 次 map 节点 + 堆字符串分配（feature 阶段 −0.15~0.19 ms）
-            //     * 客户端 JSON.parse 与 CompletionItem 构建也同比减少
-            //   需要 detail 的场景（MCP fpga_completion）按 kind 映射即可。
-            primitive_items.push_back(std::move(item));
-        }
-        result.keywords = Json::array();
-        auto& keyword_items = result.keywords.get_ref<Json::array_t&>();
-        const auto& keywords = hdl::VerilogKeywords();
-        keyword_items.reserve(keywords.size());
-        for (const std::string& keyword : keywords) {
-            Json item = Json::object();
-            item["label"] = keyword;
-            item["kind"] = 14;  // Keyword
-            keyword_items.push_back(std::move(item));
-        }
-        return result;
-    }();
-    return tables;
 }
 
 const StaticCandidateText& StaticCandidateTexts() {
@@ -520,66 +476,23 @@ void AppendModuleCandidates(const HdlIndex& index, const std::string& path_strin
 
 }  // namespace
 
+// MCP / 遗留调用者用的 Json 形态。**唯一生产者是 CompletionBody**：
+// 这里只是 parse 一次它的输出，不再有第二份实现。
+//
+// 为什么这么改（2026-12-01）：两份实现各自序列化同一份契约，属于长期负债 ——
+// 改 completion 输出必须改两处，漏改只能靠等价性测试兜。现在只剩一个生产者，
+// 代价是 MCP 侧每次 fpga_completion 多一次 parse（实测 30 KB ≈ 0.36 ms）——
+// MCP 是 agent 驱动的工具调用（整体 5.4 ms 量级），LSP 每键路径不付这个钱。
 Json Completion(const HdlIndex& index, std::string_view path, std::string_view text, int line,
                 int character) {
-    Json items = Json::array();
-    // 812 项上限（21 模块 + 745 原语 + 48 关键字）：预留后不再反复 realloc 复制数组元素。
-    items.get_ref<Json::array_t&>().reserve(900);
-    const std::string path_string(path);
-
-    const std::string_view line_text = LineOf(text, line);
-    const std::string prefix = PrefixIdentifier(line_text, character);
-    const bool at_line_start =
-        OnlyWhitespaceBefore(line_text, character - static_cast<int>(prefix.size()));
-    // Phase 2 / B2：用户已经键入前缀时只回匹配项（814 → 几项），
-    // 前缀为空时保持 Phase 1 的全量候选（探针/旧客户端契约不变）。
-    const auto matches = [&prefix](std::string_view label) {
-        if (prefix.empty()) return true;
-        if (label.size() < prefix.size()) return false;
-        for (std::size_t i = 0; i < prefix.size(); ++i) {
-            if (std::tolower(static_cast<unsigned char>(label[i])) !=
-                std::tolower(static_cast<unsigned char>(prefix[i]))) {
-                return false;
-            }
-        }
-        return true;
-    };
-
-    // Python: `for name in sorted(names)` —— 索引的 ModuleNames() 是**文件/插入顺序**，
-    // 与 Python 的排序口径不同。这里排一次，保证「按 limit 截断」时 LSP 与 MCP
-    // 截到的窗口一致（MCP 默认 limit=50，顺序不一致会让窗口内容漂移）。
-    AppendModuleCandidates(index, path_string, line_text, character, at_line_start, matches,
-                           items);
-
-    Json result = Json::object();
-    // ⚠ 恒为 false（2026-12-01）。
-    //
-    // 语义理由：本函数返回的是"**该前缀下的完备候选集**"（空前缀 = 全部候选）。
-    //   客户端拿到之后可以安全地本地过滤，不需要边打边重新请求。
-    //   原实现写成 `!prefix.empty()`，意思是"有前缀就让客户端每键重来一遍" ——
-    //   每敲一个字符 = 一次 stdio 往返 + params 解析 + ProjectForPathShared +
-    //   IndexService::Get + 重建 815 项（0.5 ms 级）+ 56 KB 下行，而且服务端
-    //   **取消不掉**（completion 在 IO 线程同步执行，$/cancelRequest 只对 worker 生效）。
-    //   改成 false 后：一次触发 → 客户端本地过滤覆盖整个词的输入，请求数从
-    //   "每键一次"降到"每次触发一次"。
-    result["isIncomplete"] = false;
-    // 器件原语（745，kind 3）+ Verilog 关键字（48，kind 14）
-    //   Python `_complete_verilog` 的尾部两个循环，**紧跟在模块候选之后**、顺序一致。
-    //   放在 features 层（而不是某个 handler 里）是必须的：LSP 的
-    //   textDocument/completion 与 MCP 的 fpga_completion 都调这一个函数，谁都不能少。
-    const StaticCandidates& tables = StaticCandidateTables();
-    for (const Json& item : tables.primitives) {
-        if (!matches(item["label"].get_ref<const std::string&>())) continue;
-        items.push_back(item);  // 拷贝常量项（只拷命中的那几项）
+    const std::string body = CompletionBody(index, path, text, line, character);
+    try {
+        return Json::parse(body);
+    } catch (...) {
+        // 自己的输出解析失败只可能是 bug；返回空对象而不是抛（handler 不允许抛）
+        return Json::object();
     }
-    for (const Json& item : tables.keywords) {
-        if (!matches(item["label"].get_ref<const std::string&>())) continue;
-        items.push_back(item);
-    }
-    result["items"] = std::move(items);
-    return result;
 }
-
 std::string CompletionBody(const HdlIndex& index, std::string_view path, std::string_view text,
                            int line, int character) {
     const std::string path_string(path);

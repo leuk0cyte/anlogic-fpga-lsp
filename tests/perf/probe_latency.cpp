@@ -299,9 +299,18 @@ int main(int argc, char** argv) {
                     payload);
         std::printf("%-28s %12.3f %12zu\n", "raw path (CompletionBody)", st_raw.P50(),
                     raw_body.size());
+        // 如果统一成"只有一个生产者（CompletionBody）"，MCP 侧就得 parse 这段文本。
+        // 量一下这笔账，用于评估"两套路径" vs "单一来源"的取舍。
+        auto st_parse = perf::Bench("completion:parse_raw", cli.iters, [&] {
+            const jsonrpc::Json parsed = jsonrpc::Json::parse(raw_body);
+            if (parsed.is_null()) std::printf("null\n");
+        }, cli.warmup);
+        std::printf("%-28s %12.3f %12zu\n", "parse(raw) [MCP 若统一]", st_parse.P50(),
+                    raw_body.size());
         if (st_json.P50() > 0) {
             std::printf("直通节省 ≈ %.3f ms（%.1f%%）\n", st_json.P50() - st_raw.P50(),
                         100.0 * (st_json.P50() - st_raw.P50()) / st_json.P50());
+            std::printf("统一来源的代价 ≈ %.3f ms/次（仅 MCP 侧付）\n", st_parse.P50());
         }
     }
 

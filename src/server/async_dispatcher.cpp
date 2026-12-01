@@ -139,7 +139,7 @@ bool AsyncDispatcher::Dispatch(const jsonrpc::Json& message) {
     }
 
     // 见下方临界区注释：stopping_ 的拒绝响应必须在锁外写。
-    bool reject_stopping = false;
+    bool queued = false;
     Task task;
     task.id = *id;
     task.id_key = id->ToJson().dump();
@@ -151,17 +151,21 @@ bool AsyncDispatcher::Dispatch(const jsonrpc::Json& message) {
     {
         std::scoped_lock lock(mutex_);
         if (stopping_) {
-            // ⚠ 不能在持 mutex_ 时写响应：WriteError -> transport_.WriteMessage
-            //   会取 transport 的写锁，而 worker 线程是「transport 写锁 -> mutex_」
-            //   的反向顺序，构成死锁。这里只标记，出锁后再写。
-            reject_stopping = true;
+            // ⚠ 不能在持 mutex_ 时写响应：WriteMessage 会取 transport 的写锁，而
+            //   worker 线程是「transport 写锁 -> mutex_」的反向顺序，构成死锁。
+            //   这里只把 queued 留在 false，出锁后再回 kInternalError。
         } else {
             inflight_[task.id_key] = task.cancelled;
             queue_.push_back(std::move(task));
+            queued = true;
         }
     }
-    if (reject_stopping) {
-        WriteError(task, jsonrpc::kInternalError, "server is shutting down");
+    if (!queued) {
+        // ⚠ 这里**不能**再传 `task`：它在上面那条分支里已被 move 进 queue（虽然本分支
+        //   走不到，但 clang-tidy 的 bugprone-use-after-move 无法证明两者互斥，会报
+        //   "task used after it was moved"）。只用 `*id` 构造错误响应，语义等价且无歧义。
+        transport_.WriteMessage(
+            jsonrpc::MakeError(*id, jsonrpc::kInternalError, "server is shutting down"));
         return true;
     }
     g_queued.fetch_add(1);
