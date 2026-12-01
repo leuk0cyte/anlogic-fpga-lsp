@@ -1640,12 +1640,12 @@ function activate(context) {
         return outcome;
     };
 
-    // 树里的 "Add signals…"：逗号/空白分隔，接受 `WHG/x[15:0]` 这种范围写法。
+    // 树里的 "Add signals…"：逗号/空白分隔，接受 `TOP/x[15:0]` 这种范围写法。
     const probeAddSignals = async () => {
         const value = await vscode.window.showInputBox({
             title: 'Add ChipWatcher signals',
-            prompt: 'Signal buses to add, comma separated (e.g. WHG/x[15:0], WHG/flag)',
-            placeHolder: 'WHG/x[15:0], WHG/flag',
+            prompt: 'Signal buses to add, comma separated (e.g. TOP/x[15:0], TOP/flag)',
+            placeHolder: 'TOP/x[15:0], TOP/flag',
             ignoreFocusOut: true,
         });
         if (!value || !value.trim()) return undefined;

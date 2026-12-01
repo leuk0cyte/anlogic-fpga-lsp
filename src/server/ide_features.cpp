@@ -303,8 +303,8 @@ Json SymbolPath(const hdl::HdlIndex& index, const project::Project& project,
 
     // ⚠ 这个命令的用途是"复制一条能直接贴进 ChipWatcher / mark_debug 的网名"。
     //   mark_debug 要的是**综合后网表**里的层次名，形如
-    //       WHG/pwm_reg0_i[0]                    （顶层里的信号）
-    //       WHG/ANPC_init0/ANPC_SVPWM_init/cnt[0] （子模块里的信号）
+    //       TOP/bus_alpha[0]                    （顶层里的信号）
+    //       TOP/ANPC_init0/ANPC_SVPWM_init/cnt[0] （子模块里的信号）
     //   所以必须带顶层模块名做前缀（缺了它 TD 找不到网），并且把位宽带上 ——
     //   整个总线写成 `[msb:lsb]` 即可，`chip_debugger/user.mdn` 侧会自动展开成逐位。
     std::string chip_watcher_path;

@@ -300,8 +300,8 @@ function sampleProbeStatus() {
             sample_depth: 1024,
             net_count: 3,
             stale: false,
-            // 真实 compiled.cwc 的 bus 名不带顶层前缀（`e2e_cnt2l[15:0]`），
-            // user.mdn 里是带前缀的逐位名（`TOP/e2e_cnt2l[0]`）—— 树必须按叶子名合并。
+            // 真实 compiled.cwc 的 bus 名不带顶层前缀（`bus_counter[15:0]`），
+            // user.mdn 里是带前缀的逐位名（`TOP/bus_counter[0]`）—— 树必须按叶子名合并。
             buses: [
                 { name: 'b[1:0]', clock: 'reg_init/clk', type: 'MARK_DEBUG_PROBE', enabled: true },
                 { name: 'a[7:7]', clock: 'reg_init/clk', type: 'MARK_DEBUG_PROBE', enabled: true },

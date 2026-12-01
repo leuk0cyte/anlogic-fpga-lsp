@@ -182,7 +182,7 @@ const std::vector<PromptDef>& PromptTable() {
          .description="Mark signals for on-chip capture, rebuild phy so they enter the bitstream, verify "
          "with probe_status, then capture on the board.",
          .args={{.name="signals",
-           .description="Signals to mark, e.g. WHG/pwm_reg0_i[15:0], comma separated.",
+           .description="Signals to mark, e.g. TOP/bus_alpha[15:0], comma separated.",
            .required=true,},
           {.name="trigger",
            .description="Optional capture-time trigger arguments as a JSON fragment, e.g. "

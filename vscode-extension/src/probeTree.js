@@ -46,7 +46,7 @@ function asNumber(value, fallback) {
 }
 
 /**
- * `WHG/pwm_reg0_i[15:0]` / `WHG/pwm_reg0_i[15]` / `WHG/flag` -> {base, msb, lsb, width}.
+ * `TOP/bus_alpha[15:0]` / `TOP/bus_alpha[15]` / `TOP/flag` -> {base, msb, lsb, width}.
  * 位宽/位号都从名字推：compiled.cwc 的 `<bus name>` 与 user.mdn 的逐位清单都用这个格式。
  */
 function parseBusName(raw) {
@@ -74,7 +74,7 @@ function busLabel(base, msb, lsb) {
     return `${base}[${msb}:${lsb}]`;
 }
 
-/** `WHG/e2e_hstat` -> `e2e_hstat`（compiled.cwc 的 bus 名不带顶层前缀）。 */
+/** `TOP/bus_status` -> `bus_status`（compiled.cwc 的 bus 名不带顶层前缀）。 */
 function leafName(name) {
     const text = String(name === undefined || name === null ? '' : name);
     const slash = text.lastIndexOf('/');
@@ -83,7 +83,7 @@ function leafName(name) {
 
 /**
  * 名字匹配，与后端 probe.cpp::SameBusName 同语义：完全相等，或一方是另一方
- * `/` 边界之后的尾段（`WHG/x` vs `x`；cwc 里的名字不带顶层前缀）。
+ * `/` 边界之后的尾段（`TOP/x` vs `x`；cwc 里的名字不带顶层前缀）。
  */
 function sameBusName(left, right) {
     const a = String(left === undefined || left === null ? '' : left);
@@ -97,7 +97,7 @@ function sameBusName(left, right) {
 }
 
 /**
- * user.mdn 的逐位清单 (`WHG/x[0]`, `WHG/x[1]`, …) 按 base 聚合成总线。
+ * user.mdn 的逐位清单 (`TOP/x[0]`, `TOP/x[1]`, …) 按 base 聚合成总线。
  * 返回 [{base, msb, lsb, width, bits}]，按 base 排序（稳定，刷新不跳）。
  */
 function groupSignals(signals) {
@@ -219,8 +219,8 @@ class ProbeTreeProvider {
         const watcherBuses = busesFromWatcher(status.watcher);
         const disabledEntries = this._disabledList();
 
-        // 按叶子名合并：user.mdn 里是 `WHG/e2e_hstat[4:0]`，compiled.cwc 里的 bus 名是
-        // `e2e_hstat[4:0]`（不带顶层前缀）。不合并就会出现重复的两条总线。
+        // 按叶子名合并：user.mdn 里是 `TOP/bus_status[4:0]`，compiled.cwc 里的 bus 名是
+        // `bus_status[4:0]`（不带顶层前缀）。不合并就会出现重复的两条总线。
         const merged = new Map();
         for (const bus of mdnBuses) merged.set(leafName(bus.base), bus);
         for (const extra of watcherBuses) {
@@ -272,7 +272,7 @@ class ProbeTreeProvider {
 
     /**
      * 把「总线级」disabled 条目展开成逐位名字再交给后端。
-     * 后端 `ResolveDisabled` 目前只稳定解析单根 `WHG/x[2]` / 范围（总线基名的解析依赖
+     * 后端 `ResolveDisabled` 目前只稳定解析单根 `TOP/x[2]` / 范围（总线基名的解析依赖
      * 后端修复）；逐位写法和总线级语义等价（cwc 里逐个 net 写 data="disable"，
      * 整条都 disable 时 bus 的 is_enabled 也是 "no"），所以这里主动展开更稳。
      */
@@ -382,7 +382,7 @@ class ProbeTreeProvider {
         return { name: base, disabled: !wasDisabled, unsupported: this.unsupportedDisable, result };
     }
 
-    /** "Add signals…"：`WHG/x[15:0], WHG/flag` -> 追加到 user.mdn（并把它们重新启用）。 */
+    /** "Add signals…"：`TOP/x[15:0], TOP/flag` -> 追加到 user.mdn（并把它们重新启用）。 */
     async addSignals(text) {
         const additions = String(text === undefined || text === null ? '' : text)
             .split(/[,;\s]+/)

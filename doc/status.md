@@ -254,7 +254,7 @@ vscode-extension/fpga-lsp-anlogic-0.15.3.vsix   228 files / 2.97 MB
 `stale:false / ready:true`，再采一次 1024 点通过。
 
 **未完成：非 0 的动态读数（已定位到 TD 侧）**。想证明"采到的是随时间变化的活动数据"，
-把 16 位三角载波 `WHG/ANPC_init0/ANPC_SVPWM_init/cnt[15:0]` 加进清单，做了三轮实验：
+把 16 位三角载波 `TOP/ANPC_init0/ANPC_SVPWM_init/cnt[15:0]` 加进清单，做了三轮实验：
 
 | 实验 | 结果 |
 | --- | --- |
@@ -351,7 +351,7 @@ flash +0.5~0.7 %。
 | --- | --- | --- |
 | P0-1 | `flow_runner.cpp`：phy 跑完若**配了探针**（`chip_debugger/` 下有非空 `*.mdn`）却没产出 `cw/compiled.cwc`（或解析出 0 net），**直接失败**，并把 TD 的 `KIT-*` 原文带进错误；成功时 step JSON 增 `watcher:{present,net_count}` | 触发实测：`phy_1 finished but the ChipWatcher probe is not in the bitstream (...compiled.cwc is missing): TD said: ... —— 探针没有编进 bit；请确认 chip_debugger 目录被 insert_debugger 实际采用` |
 | P0-2 | `td_output.{h,cpp}`：新增 `HasNotice()` / `NoticeLines()`，收 `<CODE> :` 这种**没有 severity 词**的 TD 消息（`KIT-2501` 就是这种），`HasError`/`HasFatal` 语义不变 | 8 条单测；`KIT-2501` 命中、`ERROR`/`CRITICAL-WARNING` 不重复计数 |
-| P0-3 | `flow_runner.cpp`：不再依赖裸 `insert_debugger`。配了探针时写 `probe_insert.tcl` / `probe_setup.tcl` 并用**工程模式步骤钩子**挂到 `syn_1 rtl`、`phy_1 place` 的 `tcl_beforestep` 与 `phy_1 bitgen` 的 `tcl_afterstep`；TD 不支持时只留痕不判死 | syn 的 `run.log` 实证：`source_tcl .../probe_insert.tcl` → `insert_debugger <chip_debugger>` → `mark_debug WHG/e2e_cnt2l[0] …`（64 网全部被接收），报告里 `#mark_debug 64` |
+| P0-3 | `flow_runner.cpp`：不再依赖裸 `insert_debugger`。配了探针时写 `probe_insert.tcl` / `probe_setup.tcl` 并用**工程模式步骤钩子**挂到 `syn_1 rtl`、`phy_1 place` 的 `tcl_beforestep` 与 `phy_1 bitgen` 的 `tcl_afterstep`；TD 不支持时只留痕不判死 | syn 的 `run.log` 实证：`source_tcl .../probe_insert.tcl` → `insert_debugger <chip_debugger>` → `mark_debug TOP/bus_counter[0] …`（64 网全部被接收），报告里 `#mark_debug 64` |
 
 **仍未闭环**：即使 mark_debug 进了网表，`setup_debugger` 仍没有产出 `cw/compiled.cwc`
 （syn 报告同时给出 `SYN-1001 : … 48 dangling mark_debug insts`）。目前行为是
@@ -394,7 +394,7 @@ flash +0.5~0.7 %。
 | --- | --- | --- |
 | 安装发现缓存 | 结果写入 `%TEMP%\fpgalsp\td-install-cache.txt`（root/exe/version/saved_at）；失效条件：`FPGALSP_NO_TD_CACHE=1`、exe 不存在、超过 TTL（默认 24 h，`FPGALSP_TD_CACHE_TTL` 秒）；显式 `--td`/`TD_ROOT` 不读缓存但仍刷新。`TdChoice.from_cache` + `fpga_td_info` 的 `cached` 字段暴露命中 | 单测 `TdInstallReal.SecondLookupIsServedFromCache`；实测第二次 `cached=true` |
 | `project_files` 默认区分构建/排除 | 默认响应就带 `counts{in_build,excluded,missing}` 与 `excluded[{path,kind,reason}]`（`reason` = auto-excluded/disabled/missing），`files` 仍只含参与构建的；`include_excluded:true` 保持旧行为；新增 `limit` 限 `excluded` 条数 | 真工程：`in_build=84, excluded=21`（`src/` 那棵废树一次性可见） |
-| `references` 支持端口/网 | **结论：hdl 索引层本来就支持**（文本级标识符匹配），之前"返回空"是文件不在构建索引里（`src/WHG.v` 不在 `.al`）。本轮把 `include_declaration` 过滤从 features 下沉到 `HdlIndex::References(path,line,char,bool)`，并补单测（端口 7 条、内部 net 3 条、端口连接 3 条；`include_declaration=false` 各减 1） | 旧二进制 + 真工程实测同结论 |
+| `references` 支持端口/网 | **结论：hdl 索引层本来就支持**（文本级标识符匹配），之前"返回空"是文件不在构建索引里（`src/top.v` 不在 `.al`）。本轮把 `include_declaration` 过滤从 features 下沉到 `HdlIndex::References(path,line,char,bool)`，并补单测（端口 7 条、内部 net 3 条、端口连接 3 条；`include_declaration=false` 各减 1） | 旧二进制 + 真工程实测同结论 |
 
 ### ⚠ 一条被纠正的旧结论：所谓"每次 MCP 调用 20 s"
 
@@ -490,16 +490,16 @@ command 级 Flow Statistics 表（含每步 wall/cpu/mem）从来没被翻译成
 
 - **名字预检**（`fpga_probe_config`）：把 `user.mdn` 里的每个总线名丢给 HDL 索引查一遍，
   查不到的放进 `unresolved` 并给 warning（**不判失败** —— 索引只认声明，层级名/生成块里的网
-  可能查不到，硬拦会误伤）。实测：`WHG/no_such_sig` 被正确列出。
+  可能查不到，硬拦会误伤）。实测：`TOP/no_such_sig` 被正确列出。
 - **`cwc_bus_order` / `generate_cwc`**（`fpga_probe_capture`）：TD 会重排总线（watcher 产物里
   只有位宽、没有总线名），混合位宽时无法自动反推"哪个 16 位对哪个 slot"。因此：
-  - 新增 `cwc_bus_order`：调用方把真实顺序传进来（`WHG/e2e_hstat` 或 `e2e_hstat`），
+  - 新增 `cwc_bus_order`：调用方把真实顺序传进来（`TOP/bus_status` 或 `bus_status`），
     生成器按该顺序写 cwc；实测能生成 10 KB 的 cwc，总线顺序与 TD 一致；
   - 新增 `generate_cwc`（**默认 false**）：生成的 ERAM 段没有经过位流侧校验，实测拿它去抓取
     会让 TD 会话在 `wait_on_hw_cw` 卡死（`capture completed successfully` 不再出现）→
     默认拒绝并让调用方提供一份可用 cwc，比静默给出错误数据安全。
-- 生成的 cwc 里的总线/网名必须是**相对顶层模块**的（TD 自己的 cwc 写 `pwm_reg0_i[15:0]`，
-  带 `WHG/` 前缀会让"mdn ↔ bit"逐位比对判 stale）。
+- 生成的 cwc 里的总线/网名必须是**相对顶层模块**的（TD 自己的 cwc 写 `bus_alpha[15:0]`，
+  带 `TOP/` 前缀会让"mdn ↔ bit"逐位比对判 stale）。
 
 **下一步（真正的解法）**：`insert_debugger <dir> -cwc <我们写的配置>` 在 gate 之后调用时，
 TD 会按我们的配置编译 watcher（2048 深度那组实验已经证明 `-cwc` 被认），如果它同时把
@@ -622,7 +622,7 @@ provider 没和视图关联上（VS Code 侧行为，未在扩展里找到可控
    - `fpga_probe_config{disabled:[...]}`（整条总线 / 单根 / 范围）→ 落盘 config.txt；
    - cwc 渲染：bus `is_enabled="no"`、net `data="disable" trig="disable"`、signal_vec `cond="dont_care"`；
      disabled 不计入 enabled_* 计数与 `<logic_eram width>`，但仍完整写进 XML；
-   - **实测（14:15）**：`disabled:["WHG/e2e_hstat"] + apply_build_config:true` → syn 阶段 TD
+   - **实测（14:15）**：`disabled:["TOP/bus_status"] + apply_build_config:true` → syn 阶段 TD
      **确实按 3 总线 / 48 bit 建 watcher**（`CWC_BUS_NUM=3`、`CWC_BUS_DIN_NUM=48`，正常是 4/53），
      证明 disable 语义正确传进了 TD；
    - **但 phy 的 opt_place 直接崩**（`PRJ-8806 ERROR: Run phy_1 has exited unexpectedly`，
@@ -654,7 +654,7 @@ Optimize Routing 88s / Generate Bitstream 0s` —— 名称与顺序与 TD GUI �
 
 1. **`-cwc` 机制本身没问题**：把"TD 认可的那份 cwc"原样交给 `insert_debugger -cwc`
    跑完整 syn+phy，**place 正常**。之前一直崩是因为我们从零生成配置。
-2. **模板 + 只改 enable 属性 = disable 生效**：同一份 cwc 只把 `e2e_hstat` 标成
+2. **模板 + 只改 enable 属性 = disable 生效**：同一份 cwc 只把 `bus_status` 标成
    `is_enabled="no"` / `data="disable"`，syn 建出 **3 总线 / 48 bit**（正常 4/53），
    **place 成功**（`.opt_place.end.f`，无 error）。
 3. **`-cwc` 只能给 syn 的 rtl/gate 步**：phy 的 place 步再喂一份"按 disabled 改小"的
@@ -858,14 +858,14 @@ TD 在 gate 阶段读的就是 `chip_debugger/user.cfg`，**优先级高于 user
    `phy_1/cw/compiled.cwc`（这是之前一直没拿到 sidecar 的真正原因）。
 3. `fpga_probe_capture` 直接用它：`ok=true`、1024 点。
 
-**实测结果**（mdn = pwm_reg0/1/6，disabled = pwm_reg6_i）：
+**实测结果**（mdn = pwm_reg0/1/6，disabled = bus_eta）：
 ```
 config: disabled=16 enabled_bits=32
 flow ok=true
 user.cfg 8310 B（我们写） -> TD 写 compiled.cwc 7962 B
 cwc: inst=""×1, is_enabled="no"×1, data="disable"×16, logic_eram width=32
 status: present=true nets=48 enabled=32 disabled=16 stale=false
-capture: ok=true samples=1024 columns=[pwm_reg0_i, pwm_reg1_i]   ← 被 disable 的 reg6 不在数据列
+capture: ok=true samples=1024 columns=[bus_alpha, bus_beta]   ← 被 disable 的 reg6 不在数据列
 ```
 
 **结论**：`KIT-8445 (54/48)` 的根因是"我们自己拼的 cwc 与位流几何不一致"。
@@ -924,7 +924,7 @@ temp has project dir? True
 **实测**（把 sidecar、probe 历史 cwc、clock-cache、config 里的 clock 全删掉后）：
 ```
 probe_config bits=32
-capture ok=True samples=1024 clock_from_td=reg_init/clk columns=[pwm_reg0_i, pwm_reg1_i]
+capture ok=True samples=1024 clock_from_td=reg_init/clk columns=[bus_alpha, bus_beta]
 config after: clock=reg_init/clk
 ```
 即：采样时钟确实是从工程的 gate 数据库里问出来的，不依赖任何历史文件。
@@ -985,7 +985,7 @@ phy_1/demo_project.bit 163,906 B
 syn_1/cw: auto_created_cwc1, auto_created_cwc2, debug_hub
 phy_1/demo_project_inst.bid 里有 auto_created_cwc1/wrapper_cwc_top/U_cwc_ram/mem_syn_*
 phy_1/demo_project_phy.area 里 auto_created_cwc1 实例 526 LUT
-probe_verify: cntT_q embedded 16/16、d1_tx_s1 embedded 16/16、missing=[]
+probe_verify: cnt_reg embedded 16/16、tx_stage1 embedded 16/16、missing=[]
 ```
 即：**mark_debug（Read Design 之后）→ gate 之后建 watcher → phy 把采集 RAM 布进位流**这条链路在小工程上是通的。
 
@@ -994,8 +994,8 @@ probe_verify: cntT_q embedded 16/16、d1_tx_s1 embedded 16/16、missing=[]
    改为 `td::DbCandidates(...)` 逐个候选（`ef2_1.db` 会报 `USR-8001 not support package`，
    必须继续试 `ef2_4.db`），且**每个候选都要新起会话**（import 失败时 TD 直接退出）。
    修完在 CorpusAlpha 上拿到 `clock_from_td = clk`。
-2. **TD 会按时钟域把 watcher 拆成多个实例**（实测：`cntT_q`→`clk`→cwc1，
-   `d1_tx_s1`→`trans/clk`→cwc2）。`probe_status` 现在返回 `instances[]`，
+2. **TD 会按时钟域把 watcher 拆成多个实例**（实测：`cnt_reg`→`clk`→cwc1，
+   `tx_stage1`→`trans/clk`→cwc2）。`probe_status` 现在返回 `instances[]`，
    时钟查询也收集全部实例；抓取侧需要按实例指定（`instance` 参数已存在）。
 3. `probe_verify` 以前只认 `compiled.cwc`，没有它就把所有总线判成 `dropped/no-bitstream` ——
    但批量流程里 TD 常常不写 cwc，探针其实已经在位流里。现在先看 `phy_1/<prj>_inst.bid`
@@ -1093,7 +1093,7 @@ probe_capture{instance:cwc1}        -> cwc_path=<state>/probe/cwc_auto_created_c
    `instance→clock`；按 gate.db 的 (mtime,size) 缓存到 `<state>/probe/watcher-map.txt`。
    踩坑：报告行首带 `RUN-1001 :` 前缀，必须先剥掉再按 `|` 切分，否则 bus/instance 名全被污染。
 2. **`EnsureCwcForInstance`**：把 mdn 按映射切成该实例的子集（总线名比较用"去层级/去位宽"的基名，
-   `cntT_q[15:0]` 与 `top/cntT_q[0]` 要能对上），用该实例的 watcher 目录 + 该实例时钟生成 cwc，
+   `cnt_reg[15:0]` 与 `top/cnt_reg[0]` 要能对上），用该实例的 watcher 目录 + 该实例时钟生成 cwc，
    写到 `<state>/probe/cwc_<instance>.cwc`。`BuildCwcFromWatcherImpl` 增加 `clock_override`。
 3. **Capture**：未指定 instance 且多实例 → 直接返回实例清单让人选；指定 instance → 用该实例 cwc，
    并且 stale 检查按实例作用域豁免（子集本来就和整份 mdn 不同）。
@@ -1105,7 +1105,7 @@ probe_capture{instance:cwc1}        -> cwc_path=<state>/probe/cwc_auto_created_c
 
 用户在 TD GUI 里重跑 flow 并 ChipWatcher 抓取成功之后，用同一个工程的同一份产物
 验证**我们自己的** capture 链路（`%WORKSPACE%/corpus_delta`，`corpus_delta.al`，
-PH1A100SFG676，48 根探针 = `pwm_reg0_i/pwm_reg1_i/pwm_reg6_i` 三个 16 位总线，
+PH1A100SFG676，48 根探针 = `bus_alpha/bus_beta/bus_eta` 三个 16 位总线，
 单时钟域 `reg_init/clk`）。
 
 **1. GUI 抓取留下的产物（这是 capture 能否跑起来的关键）**
@@ -1127,7 +1127,7 @@ capture{confirm}    -> ok, 3.8 s, downloaded:false, samples:1024, trigger_index:
 capture{trigger_position:512}
                     -> ok, 3.7 s, trigger_index:512（运行期改触发位置生效）
 capture{trigger_now:false, bus_op:"equal", trigger_enabled:true,
-        buses:[{name:"WHG/pwm_reg0_i",op:"equal",value:"0000..."}]}
+        buses:[{name:"TOP/bus_alpha",op:"equal",value:"0000..."}]}
                     -> ok, trigger_mode:"condition", trigger_index:127
 ```
 
@@ -1136,8 +1136,8 @@ capture{trigger_now:false, bus_op:"equal", trigger_enabled:true,
 之前那轮 `wait_on_hw_cw` 挂死/会话退出的现象在这台板子上没有复现 —— 当时是
 EF2L45 的位流 + PH1A100 的板子，硬件与位流本来就不是一对。
 
-采样值全是 0（`summary.distinct = 1`）：`pwm_reg0_i` 来自 `bus_reg reg_init`
-（`WHG.v:892`，时钟 `clk`、复位 `reset_n_i`），寄存器文件没被总线写过、复位没释放，
+采样值全是 0（`summary.distinct = 1`）：`bus_alpha` 来自 `bus_reg reg_init`
+（`top.v:892`，时钟 `clk`、复位 `reset_n_i`），寄存器文件没被总线写过、复位没释放，
 数据就是 0 —— 这是"板子空转"，不是抓错位：触发行精确落在 position 指定的位置，
 说明 cwc 与位流里的 watcher 几何一致。
 

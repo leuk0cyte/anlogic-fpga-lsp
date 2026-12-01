@@ -24,7 +24,7 @@
 //     必须显式喂 `compiled.cwc`。
 //  2. `download` 要用 `-mode jtag_burst`（GUI 的写法）；`jtag` 也能烧但 GUI 采集链
 //     用的是 burst，保留回落。
-//  3. 采集到的 CSV 表头形如 `Sample,Trigger,pwm_reg0_i[15:0],...`，数据列是**二进制
+//  3. 采集到的 CSV 表头形如 `Sample,Trigger,bus_alpha[15:0],...`，数据列是**二进制
 //     位串**（不是数值），位宽从 `[msb:lsb]` 推。
 //  4. 触发条件默认是 Mark Debug 自动生成的 "所有 bit 为 low + basic_and"，对 PWM 这类
 //     寄存器等于"永不/立即触发"。所以默认走 `-trigger_now`（立即触发，与条件无关）。
@@ -55,20 +55,20 @@ namespace fpgalsp::probe {
 // 取出 `mark_debug { ... }` 里的大括号内容并按空白切词（原样保留层次名）。
 std::vector<std::string> ParseMarkDebug(std::string_view text);
 
-// `WHG/pwm_reg0_i[0]` -> 排序键 (WHG/pwm_reg0_i, 0)，让 `[2]` 排在 `[10]` 之前。
+// `TOP/bus_alpha[0]` -> 排序键 (TOP/bus_alpha, 0)，让 `[2]` 排在 `[10]` 之前。
 std::string NormaliseSignal(std::string_view signal);
 
 // -----------------------------------------------------------------------------
 // S-01：探针信号名严格校验（user.mdn 是 TD 打开工程时会执行的 Tcl）
 // -----------------------------------------------------------------------------
 // chip_debugger/user.mdn 的内容是**交给 TD 的 Tcl 脚本**：
-//     mark_debug { WHG/pwm_reg0_i[0] WHG/pwm_reg0_i[1] ... }
+//     mark_debug { TOP/bus_alpha[0] TOP/bus_alpha[1] ... }
 // 花括号组里只要出现 `}`（提前闭合）、`\`（转义下一个字符，`\`+换行还会变成续行）
 // 或换行，后面的文本就会从"数据"变成"新的 Tcl 命令"。所以写盘前必须白名单化：
 //   允许：A-Z a-z 0-9 `_` `/` `.` `[` `]` `:` `-`
 //         （层次名 / 总线范围 / 位号，实测真实形态见 tests/unit/probe_test.cpp）
 //   拒绝：其它一切字符 —— 空白与控制字符、以及 `\ { } $ " ; # , ' ` + 等。
-// 为什么允许 `[`/`]`：真实探针名 `WHG/pwm_reg0_i[15:0]`、`top/cntT_q[0]` 必须能用；
+// 为什么允许 `[`/`]`：真实探针名 `TOP/bus_alpha[15:0]`、`top/cnt_reg[0]` 必须能用；
 // 在**花括号组内** `[`/`]` 是字面量，不触发 Tcl 的命令替换，因此不破坏结构。
 // 为什么拒绝 `\`：反斜杠在 Tcl 大括号内仍处理 `\`+换行（续行成空格），且是唯一能
 // 让 `}` 不被计数的机制；白名单式拒绝比"只允许某些转义"更可审计。
@@ -85,7 +85,7 @@ bool ValidateProbeSignalNames(const std::vector<std::string>& signals, std::stri
 std::vector<std::string> NormaliseSignals(const std::vector<std::string>& signals,
                                           std::string* error = nullptr);
 
-// 把 `WHG/pwm_reg7_i[15:0]` / `[0:7]` 展开成逐位名字；其它形态原样返回。
+// 把 `TOP/bus_theta[15:0]` / `[0:7]` 展开成逐位名字；其它形态原样返回。
 // 用户从 RTL 里复制的就是范围写法，而 mark_debug 要逐位网名。
 std::vector<std::string> ExpandSignalRanges(const std::vector<std::string>& signals);
 
@@ -105,8 +105,8 @@ std::optional<std::uint64_t> ParseBitString(std::string_view bits);
 // disable 只能通过本后端自写的 cwc（`insert_debugger <dir> -cwc <file>`）表达
 // —— 也就是说它只在 `apply_build_config:true` 时才会真的进 TD。
 //
-// 条目写法：整条总线 `WHG/e2e_hstat`（该总线当前清单里的每一位）、单根
-// `WHG/e2e_hstat[2]`，范围 `WHG/e2e_hstat[4:0]` 会展开。匹配对 `/` 边界做
+// 条目写法：整条总线 `TOP/bus_status`（该总线当前清单里的每一位）、单根
+// `TOP/bus_status[2]`，范围 `TOP/bus_status[4:0]` 会展开。匹配对 `/` 边界做
 // 尾段宽松（用户常只写叶子名，而 cwc 里的名字不带顶层前缀）。
 struct DisabledPlan {
     // 规范化后仍能落到 signals 上的条目（整条总线保持基名，单根/范围逐位列出）
@@ -167,7 +167,7 @@ struct CwcBus {
     std::string instance;
     std::string type;  // MARK_DEBUG_PROBE / ...
     bool enabled = true;
-    // `<bus>` 下面挂的逐位 `<net name="pwm_reg0_i[15]" .../>`。
+    // `<bus>` 下面挂的逐位 `<net name="bus_alpha[15]" .../>`。
     // 只有在 bus 名**不带** `[msb:lsb]` 时才需要它来还原位宽/位号
     //（TD 不同版本的 compiled.cwc 两种写法都出现过）。
     std::vector<std::string> nets;
@@ -276,8 +276,8 @@ struct ProbeBuildConfig {
     // sidecar 生成时的总线顺序提示（混合位宽时 TD 会重排，产物里没有总线名）。
     // 由 `fpga_probe_config{cwc_bus_order:[...]}` 落盘，flow 结束后自动生成 cwc 时使用。
     std::vector<std::string> cwc_bus_order;
-    // 被 disable 的探针条目（`WHG/e2e_hstat` / `WHG/e2e_hstat[2]`）。落盘为
-    // `disabled=WHG/a,WHG/b`。它们仍写在生成的 cwc 里（bus `is_enabled="no"`、
+    // 被 disable 的探针条目（`TOP/bus_status` / `TOP/bus_status[2]`）。落盘为
+    // `disabled=TOP/a,TOP/b`。它们仍写在生成的 cwc 里（bus `is_enabled="no"`、
     // net `data="disable" trig="disable"`），但**不计入** DIN 位序/位宽与
     // `<logic_eram width>` —— 被 disable 的条目不占 debug 资源。
     std::vector<std::string> disabled;
@@ -430,7 +430,7 @@ struct CaptureOptions {
         // ⚠ MCP 侧收的是**二进制位串**（与 CSV 同格式），由 ParseBitString 转成这里的整数，
         //   所以 `has_value` 与 `value` 是"已解析"的状态，别在 MCP 层再算一遍。
         struct BusTrigger {
-            std::string name;             // `pwm_reg0_i` 或 `pwm_reg0_i[15:0]`
+            std::string name;             // `bus_alpha` 或 `bus_alpha[15:0]`
             std::string op;               // 空 = 不单独指定（用 bus_op）
             unsigned long long value = 0;
             bool has_value = false;
@@ -458,7 +458,7 @@ struct CaptureOptions {
     // 空 = <runs>/phy_1/cw/capture_<ts>.csv
     std::string csv_path;
     // cwc 自动生成时的总线顺序提示（TD 会重排总线，watcher 产物里没有总线名）。
-    // 名字可以是 `WHG/e2e_cnt2l` 或 `e2e_cnt2l`；缺省按 user.mdn 的顺序。
+    // 名字可以是 `TOP/bus_counter` 或 `bus_counter`；缺省按 user.mdn 的顺序。
     std::vector<std::string> cwc_bus_order;
     // 是否允许从 TD 的 watcher 产物**生成** phy_1/cw/compiled.cwc（默认 false）。
     // ⚠ 生成的 ERAM 段没有经过 bit 侧校验，实测可能让 TD 在 write_hw_cw_data 时崩；

@@ -36,13 +36,13 @@ capture_<时间戳>.csv（每个采样点一行，每条总线一列）
 `<project>/chip_debugger/user.mdn`，只有一行：
 
 ```tcl
-mark_debug { WHG/pwm_reg0_i[0] … WHG/pwm_reg7_i[15] }
+mark_debug { TOP/bus_alpha[0] … TOP/bus_theta[15] }
 ```
 
 * 这是 **TD 自己的约定位置**：phy run 的 `settings.cfg` 里有
   `set chipDebugger ../../chip_debugger`，生成的流程脚本调用 `insert_debugger $chipDebugger`；
   即使该变量不存在也会 `insert_debugger`（默认就是这个目录）。
-* 名字用**综合后网表里的层次名**（`WHG/<实例层次>/<信号>[位]`），不是 RTL 里的局部名。
+* 名字用**综合后网表里的层次名**（`TOP/<实例层次>/<信号>[位]`），不是 RTL 里的局部名。
 * `.al` 里的 `<CWC_FILE>`（本工程是 `cwc/1.cwc`，且 `Enable=false`）是**另一套**机制：
   手工图形式 ChipWatcher 实例。本工程实际生效的是 `user.mdn` 自动生成的
   `auto_created_cwc1`，那个 286 net 的 `1.cwc` 是历史遗留、未启用。
@@ -92,7 +92,7 @@ bitgen_fun    →  bitgen -bit $prj_name.bit
 
 ```
 mdn        = 80 signals
-bit buses  = [pwm_reg0_i[15:0], pwm_reg1_i[15:0], pwm_reg6_i[15:0], pwm_reg7_i[15:0]]
+bit buses  = [bus_alpha[15:0], bus_beta[15:0], bus_eta[15:0], bus_theta[15:0]]
 stale      = true
 missing    = [ANPC_init0/ANPC_SVPWM_init/cnt]
 ready      = false
@@ -146,7 +146,7 @@ Mark Debug 自动生成的 `compiled.cwc` 里，64 个 net 全是 `cond="low"`�
 ### CSV 格式
 
 ```csv
-Sample,Trigger,pwm_reg0_i[15:0],pwm_reg1_i[15:0],pwm_reg6_i[15:0],pwm_reg7_i[15:0]
+Sample,Trigger,bus_alpha[15:0],bus_beta[15:0],bus_eta[15:0],bus_theta[15:0]
 0,0,0000000000000000,0000000000000000,0000000000000000,0000000000000000
 …
 ```
@@ -275,7 +275,7 @@ GUI 的 ChipWatcher 不是每次抓取都先下 bit —— 只要器件里跑的
 
 ### 探针清单支持范围写法
 
-`user.mdn` 里的信号可以直接写 RTL 里的范围：`WHG/pwm_reg7_i[15:0]` / `[0:15]`，
+`user.mdn` 里的信号可以直接写 RTL 里的范围：`TOP/bus_theta[15:0]` / `[0:15]`，
 `probe::ExpandSignalRanges()` 会展开成 16 个逐位网名（`[msb:lsb]` 降序也接受，
 超过 1024 位的明显笔误原样保留不展开）。面板里粘贴范围写法即可。
 
@@ -322,7 +322,7 @@ GUI 的 ChipWatcher 不是每次抓取都先下 bit —— 只要器件里跑的
 ### 未完成：非 0 的动态读数（已定位到 TD 侧，不是我们的 bug）
 
 想证明"采到的是随时间变化的活动数据"，计划加 16 位三角载波
-`WHG/ANPC_init0/ANPC_SVPWM_init/cnt[15:0]`（`synthesis keep="1"`，与 `reg_init` 同 `clk` 域）。
+`TOP/ANPC_init0/ANPC_SVPWM_init/cnt[15:0]`（`synthesis keep="1"`，与 `reg_init` 同 `clk` 域）。
 实测三轮，结论是 **TD 会静默丢弃这 16 个网**：
 
 | 实验 | 结果 |

@@ -1554,7 +1554,7 @@ HandlerResult LspServer::HandleExecuteCommand(const Json& params) {
                 if (item.is_string()) signals.push_back(item.get<std::string>());
             }
         }
-        // disabled：整条总线 `WHG/x` 或单根 `WHG/x[2]`，语义与 MCP 的
+        // disabled：整条总线 `TOP/x` 或单根 `TOP/x[2]`，语义与 MCP 的
         // fpga_probe_config{disabled:[...]} 一致（不占 debug 资源，仍写进 cwc）。
         std::vector<std::string> disabled;
         bool has_disabled = false;

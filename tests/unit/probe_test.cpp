@@ -76,20 +76,20 @@ std::string joined(const std::vector<std::string>& items) {
 
 // 真实 user.mdn 的形态（本机 chip_debugger/user.mdn 就是一行、64 个 net）
 const char* kRealMdn =
-    "mark_debug { WHG/pwm_reg0_i[0] WHG/pwm_reg0_i[10] WHG/pwm_reg0_i[1] WHG/pwm_reg0_i[2] "
-    "WHG/pwm_reg1_i[0] WHG/pwm_reg1_i[1] WHG/pwm_reg6_i[0] WHG/pwm_reg7_i[0] }\n";
+    "mark_debug { TOP/bus_alpha[0] TOP/bus_alpha[10] TOP/bus_alpha[1] TOP/bus_alpha[2] "
+    "TOP/bus_beta[0] TOP/bus_beta[1] TOP/bus_eta[0] TOP/bus_theta[0] }\n";
 
 // 真实 compiled.cwc 的结构（节选自 phy_1/cw/compiled.cwc，13,705 B）
 const char* kRealCwc = R"(<?xml version="1.0" encoding="utf-8"?>
 <!-- HMAC is: 1595b6792e570b10b981366c5b455ae84b8dc8bd48243054a13f616b16a2e2dd -->
 <chipwatcher version="3.070000" project_name="corpus_delta" chip_name="PH1A100SFG676">
 	<watcher_nodes>
-		<bus name="pwm_reg0_i[15:0]" clock="reg_init/clk" inst="auto_created_cwc1" type="MARK_DEBUG_PROBE" is_enabled="yes">
-			<net name="pwm_reg0_i[15]" const="false" data="enable" trig="enable"/>
-			<net name="pwm_reg0_i[14]" const="false" data="enable" trig="enable"/>
+		<bus name="bus_alpha[15:0]" clock="reg_init/clk" inst="auto_created_cwc1" type="MARK_DEBUG_PROBE" is_enabled="yes">
+			<net name="bus_alpha[15]" const="false" data="enable" trig="enable"/>
+			<net name="bus_alpha[14]" const="false" data="enable" trig="enable"/>
 		</bus>
-		<bus name="pwm_reg1_i[15:0]" clock="reg_init/clk" inst="auto_created_cwc1" type="MARK_DEBUG_PROBE" is_enabled="yes">
-			<net name="pwm_reg1_i[15]" const="false" data="enable" trig="enable"/>
+		<bus name="bus_beta[15:0]" clock="reg_init/clk" inst="auto_created_cwc1" type="MARK_DEBUG_PROBE" is_enabled="yes">
+			<net name="bus_beta[15]" const="false" data="enable" trig="enable"/>
 		</bus>
 	</watcher_nodes>
 	<instance name="auto_created_cwc1" id="0" ipgen="false" inst_enable="true">
@@ -104,7 +104,7 @@ const char* kRealCwc = R"(<?xml version="1.0" encoding="utf-8"?>
 
 // 真实 write_hw_cw_data 输出（表头 + 数据列是二进制位串）
 const char* kRealCsv =
-    "Sample,Trigger,pwm_reg0_i[15:0],pwm_reg1_i[15:0],pwm_reg6_i[15:0],pwm_reg7_i[15:0]\n"
+    "Sample,Trigger,bus_alpha[15:0],bus_beta[15:0],bus_eta[15:0],bus_theta[15:0]\n"
     "0,0,0000000000000000,0000000000000000,0000000000000000,0000000000000000\n"
     "1,0,0000000000000010,0000000000001111,0000000000000000,0000000000000110\n"
     "2,1,0000000000000100,0000000000001111,0000000000000001,0000000000001100\n"
@@ -119,8 +119,8 @@ const char* kRealCsv =
 TEST(ProbeMdn, ParseRealMarkDebug) {
     const std::vector<std::string> signals = fpgalsp::probe::ParseMarkDebug(kRealMdn);
     ASSERT_EQ(signals.size(), 8u);
-    EXPECT_EQ(signals[0], "WHG/pwm_reg0_i[0]");
-    EXPECT_EQ(signals[1], "WHG/pwm_reg0_i[10]");
+    EXPECT_EQ(signals[0], "TOP/bus_alpha[0]");
+    EXPECT_EQ(signals[1], "TOP/bus_alpha[10]");
 }
 
 TEST(ProbeMdn, ParseEmptyOrMissing) {
@@ -128,50 +128,50 @@ TEST(ProbeMdn, ParseEmptyOrMissing) {
     EXPECT_TRUE(fpgalsp::probe::ParseMarkDebug("// nothing here\n").empty());
     // 大括号没闭合也要给出可用结果（真实工程里见过手改坏的文件）
     const std::vector<std::string> broken =
-        fpgalsp::probe::ParseMarkDebug("mark_debug { WHG/a[0] WHG/a[1]\n");
+        fpgalsp::probe::ParseMarkDebug("mark_debug { TOP/a[0] TOP/a[1]\n");
     ASSERT_EQ(broken.size(), 2u);
 }
 
 TEST(ProbeMdn, NormaliseSortsByBitIndexNotLexicographically) {
     // 字典序会把 [10] 排到 [2] 前面；探针清单必须按位号，否则 diff/回写不稳定
     const std::vector<std::string> normalised = fpgalsp::probe::NormaliseSignals(
-        {"WHG/b[10]", "WHG/b[2]", "WHG/b[1]", "WHG/b[2]", "  WHG/a[3]  ", ""});
+        {"TOP/b[10]", "TOP/b[2]", "TOP/b[1]", "TOP/b[2]", "  TOP/a[3]  ", ""});
     ASSERT_EQ(normalised.size(), 4u);
-    EXPECT_EQ(normalised[0], "WHG/a[3]");
-    EXPECT_EQ(normalised[1], "WHG/b[1]");
-    EXPECT_EQ(normalised[2], "WHG/b[2]");
-    EXPECT_EQ(normalised[3], "WHG/b[10]");
+    EXPECT_EQ(normalised[0], "TOP/a[3]");
+    EXPECT_EQ(normalised[1], "TOP/b[1]");
+    EXPECT_EQ(normalised[2], "TOP/b[2]");
+    EXPECT_EQ(normalised[3], "TOP/b[10]");
 }
 
 TEST(ProbeMdn, NormaliseKeepsLongHierarchicalNames) {
     // 回归：曾经用 char[32] 拼名字，38 字符的层次名被 snprintf 截断，
-    // 16 个 counter 位被并成一个 `WHG/ANPC_init0/ANPC_SVPWM_init/`，写进 user.mdn 就废了。
+    // 16 个 counter 位被并成一个 `TOP/ANPC_init0/ANPC_SVPWM_init/`，写进 user.mdn 就废了。
     const std::vector<std::string> normalised = fpgalsp::probe::NormaliseSignals(
-        {"WHG/ANPC_init0/ANPC_SVPWM_init/cnt[15]", "WHG/ANPC_init0/ANPC_SVPWM_init/cnt[0]",
-         "WHG/pwm_reg0_i[1]"});
+        {"TOP/ANPC_init0/ANPC_SVPWM_init/cnt[15]", "TOP/ANPC_init0/ANPC_SVPWM_init/cnt[0]",
+         "TOP/bus_alpha[1]"});
     ASSERT_EQ(normalised.size(), 3u) << joined(normalised);
-    EXPECT_EQ(normalised[0], "WHG/ANPC_init0/ANPC_SVPWM_init/cnt[0]");
-    EXPECT_EQ(normalised[1], "WHG/ANPC_init0/ANPC_SVPWM_init/cnt[15]");
-    EXPECT_EQ(normalised[2], "WHG/pwm_reg0_i[1]");
+    EXPECT_EQ(normalised[0], "TOP/ANPC_init0/ANPC_SVPWM_init/cnt[0]");
+    EXPECT_EQ(normalised[1], "TOP/ANPC_init0/ANPC_SVPWM_init/cnt[15]");
+    EXPECT_EQ(normalised[2], "TOP/bus_alpha[1]");
 }
 
 TEST(ProbeMdn, RenderReplacesCommandAndKeepsOtherLines) {
     const std::string original =
         "# hand written note\n"
-        "mark_debug { WHG/old[0] WHG/old[1] }\n"
-        "mark_debug { WHG/second[0] }\n";
-    const std::string rendered = fpgalsp::probe::RenderMdn(original, {"WHG/new[0]"});
+        "mark_debug { TOP/old[0] TOP/old[1] }\n"
+        "mark_debug { TOP/second[0] }\n";
+    const std::string rendered = fpgalsp::probe::RenderMdn(original, {"TOP/new[0]"});
     EXPECT_NE(rendered.find("# hand written note"), std::string::npos) << "其它行必须原样保留";
-    EXPECT_NE(rendered.find("mark_debug { WHG/new[0] }"), std::string::npos);
+    EXPECT_NE(rendered.find("mark_debug { TOP/new[0] }"), std::string::npos);
     // 只替换第一条 mark_debug，第二条不动
-    EXPECT_NE(rendered.find("mark_debug { WHG/second[0] }"), std::string::npos);
-    EXPECT_EQ(rendered.find("WHG/old[0]"), std::string::npos);
+    EXPECT_NE(rendered.find("mark_debug { TOP/second[0] }"), std::string::npos);
+    EXPECT_EQ(rendered.find("TOP/old[0]"), std::string::npos);
 }
 
 TEST(ProbeMdn, RenderAppendsWhenMissing) {
-    const std::string rendered = fpgalsp::probe::RenderMdn("# only a comment\n", {"WHG/a[0]"});
+    const std::string rendered = fpgalsp::probe::RenderMdn("# only a comment\n", {"TOP/a[0]"});
     EXPECT_NE(rendered.find("# only a comment"), std::string::npos);
-    EXPECT_NE(rendered.find("mark_debug { WHG/a[0] }"), std::string::npos);
+    EXPECT_NE(rendered.find("mark_debug { TOP/a[0] }"), std::string::npos);
 }
 
 TEST(ProbeMdn, RenderEmptySignalsDropsTheCommand) {
@@ -190,78 +190,78 @@ TEST(ProbeMdn, ReadAndWriteRoundTrip) {
     EXPECT_EQ(config.signals.size(), 8u);
 
     std::string error;
-    ASSERT_TRUE(fpgalsp::probe::WriteMdn(temp.path(), path, {"WHG/pwm_reg0_i[0]"}, &error))
+    ASSERT_TRUE(fpgalsp::probe::WriteMdn(temp.path(), path, {"TOP/bus_alpha[0]"}, &error))
         << error;
     const MdnConfig after = fpgalsp::probe::ReadMdn(path);
     ASSERT_TRUE(after.ok);
     ASSERT_EQ(after.signals.size(), 1u);
-    EXPECT_EQ(after.signals[0], "WHG/pwm_reg0_i[0]");
+    EXPECT_EQ(after.signals[0], "TOP/bus_alpha[0]");
 }
 
 // -----------------------------------------------------------------------------
 // S-01：user.mdn 是 TD 打开工程时会执行的 Tcl —— 信号名必须白名单化
 // -----------------------------------------------------------------------------
-// 攻击形态：`fpga_probe_config{signals:["WHG/x} ; exec calc ; #{"], write:true}`
-// 会在 user.mdn 里写出 `mark_debug { WHG/x} ; exec calc ; #{ }`；TD 下次打开工程
+// 攻击形态：`fpga_probe_config{signals:["TOP/x} ; exec calc ; #{"], write:true}`
+// 会在 user.mdn 里写出 `mark_debug { TOP/x} ; exec calc ; #{ }`；TD 下次打开工程
 // 时 `}` 提前闭合花括号，`; exec calc ;` 变成新命令（持久化注入）。
 // 这里钉住：非法名字必须被拒绝、不落盘；合法总线名/层次名不能被误拒。
 
 TEST(ProbeMdn, IsValidProbeSignalNameRejectsTclMetacharacters) {
     const char* const kBad[] = {
-        "WHG/x}",          // 提前闭合 mark_debug 的花括号组
-        "WHG/x{",          // 嵌套括号，改变分组
-        "WHG/x;exec calc", // 命令分隔符
-        "WHG/x ; exec calc ; #{",
-        "WHG/a\nWHG/b",    // 换行（Tcl 在花括号里允许，但会把一行拆成两条语义）
-        "WHG/a\rb",
-        "WHG/a\tb",
-        "WHG/a b",         // 空格：在列表里会变成两个元素
-        "WHG/a,b",
-        "WHG/$x",          // Tcl 变量替换引导符
-        "WHG/a\"",         // 引号
-        "WHG/a\\",         // 反斜杠（`\`+换行是续行，唯一能绕过 `}` 计数的机制）
-        "WHG/a#b",
+        "TOP/x}",          // 提前闭合 mark_debug 的花括号组
+        "TOP/x{",          // 嵌套括号，改变分组
+        "TOP/x;exec calc", // 命令分隔符
+        "TOP/x ; exec calc ; #{",
+        "TOP/a\nTOP/b",    // 换行（Tcl 在花括号里允许，但会把一行拆成两条语义）
+        "TOP/a\rb",
+        "TOP/a\tb",
+        "TOP/a b",         // 空格：在列表里会变成两个元素
+        "TOP/a,b",
+        "TOP/$x",          // Tcl 变量替换引导符
+        "TOP/a\"",         // 引号
+        "TOP/a\\",         // 反斜杠（`\`+换行是续行，唯一能绕过 `}` 计数的机制）
+        "TOP/a#b",
         "",                // 空名字
     };
     for (const char* bad : kBad) {
         EXPECT_FALSE(fpgalsp::probe::IsValidProbeSignalName(bad)) << "应拒绝: " << bad;
     }
     std::string error;
-    EXPECT_FALSE(fpgalsp::probe::ValidateProbeSignalNames({"WHG/ok[0]", "WHG/x;exec"}, &error));
-    EXPECT_NE(error.find("WHG/x;exec"), std::string::npos) << error;
+    EXPECT_FALSE(fpgalsp::probe::ValidateProbeSignalNames({"TOP/ok[0]", "TOP/x;exec"}, &error));
+    EXPECT_NE(error.find("TOP/x;exec"), std::string::npos) << error;
     EXPECT_NE(error.find(";"), std::string::npos) << "error 里要指出非法字符: " << error;
 }
 
 TEST(ProbeMdn, IsValidProbeSignalNameAcceptsRealNetlistNames) {
     // 语料来自本机真实 user.mdn / RTL 网名（见文件头的 kRealMdn 说明）。
     const char* const kOk[] = {
-        "WHG/pwm_reg0_i[15:0]",                 // 总线范围（ExpandSignalRanges 展开）
-        "WHG/pwm_reg0_i[0]",
-        "top/cntT_q[10]",
+        "TOP/bus_alpha[15:0]",                 // 总线范围（ExpandSignalRanges 展开）
+        "TOP/bus_alpha[0]",
+        "top/cnt_reg[10]",
         "main/pwm_road_1/SIN",
-        "WHG/ANPC_init0/ANPC_SVPWM_init/cnt[15]",
+        "TOP/ANPC_init0/ANPC_SVPWM_init/cnt[15]",
         "top/u_pwm/clk",                        // 层次（点号分隔也可）
-        "WHG/e2e_hstat",
-        "WHG/a-b[3]",                           // 少数工具生成的名字带 `-`
+        "TOP/bus_status",
+        "TOP/a-b[3]",                           // 少数工具生成的名字带 `-`
     };
     for (const char* ok : kOk) {
         EXPECT_TRUE(fpgalsp::probe::IsValidProbeSignalName(ok)) << "不应拒绝合法名字: " << ok;
     }
-    // 范围写法要能照常展开成逐位名字（真实用法 `pwm_reg7_i[15:0]`）。
+    // 范围写法要能照常展开成逐位名字（真实用法 `bus_theta[15:0]`）。
     const std::vector<std::string> normalised = fpgalsp::probe::NormaliseSignals(
-        {"WHG/pwm_reg0_i[15:0]"});
+        {"TOP/bus_alpha[15:0]"});
     ASSERT_EQ(normalised.size(), 16u);
-    EXPECT_EQ(normalised.front(), "WHG/pwm_reg0_i[0]");
-    EXPECT_EQ(normalised.back(), "WHG/pwm_reg0_i[15]");
+    EXPECT_EQ(normalised.front(), "TOP/bus_alpha[0]");
+    EXPECT_EQ(normalised.back(), "TOP/bus_alpha[15]");
 }
 
 TEST(ProbeMdn, NormaliseSignalsRejectsWithErrorInsteadOfSilentlyDropping) {
     std::string error;
-    EXPECT_TRUE(fpgalsp::probe::NormaliseSignals({"WHG/a[0]"}, &error).empty() == false);
+    EXPECT_TRUE(fpgalsp::probe::NormaliseSignals({"TOP/a[0]"}, &error).empty() == false);
     EXPECT_TRUE(error.empty());
 
     const std::vector<std::string> rejected =
-        fpgalsp::probe::NormaliseSignals({"WHG/a[0]", "WHG/x}exec"}, &error);
+        fpgalsp::probe::NormaliseSignals({"TOP/a[0]", "TOP/x}exec"}, &error);
     EXPECT_TRUE(rejected.empty()) << "非法名字不能让整份渲染继续";
     EXPECT_NE(error.find("illegal probe signal name"), std::string::npos) << error;
 }
@@ -270,18 +270,18 @@ TEST(ProbeMdn, RenderMdnRejectsInjectionAndKeepsBraceStructure) {
     // 合法名字：渲染结果必须是**恰好一个** `mark_debug { ... }` 组，没有换行注入。
     std::string error;
     const std::string rendered = fpgalsp::probe::RenderMdn(
-        "# note\n", {"WHG/pwm_reg0_i[15:0]", "top/cntT_q[3]"}, &error);
+        "# note\n", {"TOP/bus_alpha[15:0]", "top/cnt_reg[3]"}, &error);
     ASSERT_TRUE(error.empty()) << error;
     EXPECT_EQ(rendered.find("mark_debug"), rendered.rfind("mark_debug"))
         << "只能有一个 mark_debug（否则多出来的组会独立求值）: " << rendered;
     EXPECT_EQ(std::count(rendered.begin(), rendered.end(), '{'), 1);
     EXPECT_EQ(std::count(rendered.begin(), rendered.end(), '}'), 1);
     EXPECT_EQ(std::count(rendered.begin(), rendered.end(), '\n'), 2) << rendered;
-    EXPECT_NE(rendered.find("mark_debug { WHG/pwm_reg0_i[0] "), std::string::npos) << rendered;
-    EXPECT_NE(rendered.find("top/cntT_q[3] }"), std::string::npos) << rendered;
+    EXPECT_NE(rendered.find("mark_debug { TOP/bus_alpha[0] "), std::string::npos) << rendered;
+    EXPECT_NE(rendered.find("top/cnt_reg[3] }"), std::string::npos) << rendered;
 
     // 注入字符串：必须返回失败（空串）+ 明确 error，绝不能生成脚本。
-    for (const char* bad : {"WHG/x} ; exec calc ; #{", "WHG/x\nWHG/y", "WHG/x;exec"}) {
+    for (const char* bad : {"TOP/x} ; exec calc ; #{", "TOP/x\nTOP/y", "TOP/x;exec"}) {
         std::string render_error;
         EXPECT_TRUE(fpgalsp::probe::RenderMdn("", {bad}, &render_error).empty()) << bad;
         EXPECT_NE(render_error.find("illegal probe signal name"), std::string::npos)
@@ -298,7 +298,7 @@ TEST(ProbeMdn, WriteMdnRejectsInjectionBeforeTouchingDisk) {
 
     std::string error;
     EXPECT_FALSE(fpgalsp::probe::WriteMdn(project_dir, path,
-                                          {"WHG/x} ; exec calc ; #{"}, &error));
+                                          {"TOP/x} ; exec calc ; #{"}, &error));
     EXPECT_NE(error.find("illegal probe signal name"), std::string::npos) << error;
     EXPECT_FALSE(fs::exists(fs::path(path))) << "非法名字不能落盘";
     EXPECT_FALSE(fs::exists(fs::path(project_dir + "/chip_debugger")))
@@ -308,7 +308,7 @@ TEST(ProbeMdn, WriteMdnRejectsInjectionBeforeTouchingDisk) {
     Write(path, kRealMdn);
     const std::string before =
         fpgalsp::platform::try_read_file_utf8(path).value_or("");
-    EXPECT_FALSE(fpgalsp::probe::WriteMdn(project_dir, path, {"WHG/a\nb"}, &error));
+    EXPECT_FALSE(fpgalsp::probe::WriteMdn(project_dir, path, {"TOP/a\nb"}, &error));
     const std::string after =
         fpgalsp::platform::try_read_file_utf8(path).value_or("");
     EXPECT_EQ(before, after);
@@ -333,7 +333,7 @@ TEST(ProbeCwc, ParseRealSnippet) {
     EXPECT_EQ(snapshot.trigger_type, "basic_and");
     EXPECT_TRUE(snapshot.trigger_enabled);
     ASSERT_EQ(snapshot.buses.size(), 2u);
-    EXPECT_EQ(snapshot.buses[0].name, "pwm_reg0_i[15:0]");
+    EXPECT_EQ(snapshot.buses[0].name, "bus_alpha[15:0]");
     EXPECT_EQ(snapshot.buses[0].type, "MARK_DEBUG_PROBE");
     EXPECT_EQ(snapshot.buses[0].instance, "auto_created_cwc1");
     EXPECT_TRUE(snapshot.buses[0].enabled);
@@ -357,7 +357,7 @@ TEST(ProbeCaptureCsv, ParseRealHeaderAndValues) {
     const CaptureData data = fpgalsp::probe::ParseCaptureCsv(kRealCsv);
     ASSERT_TRUE(data.ok) << data.error;
     ASSERT_EQ(data.columns.size(), 4u);
-    EXPECT_EQ(data.columns[0].bus, "pwm_reg0_i");
+    EXPECT_EQ(data.columns[0].bus, "bus_alpha");
     EXPECT_EQ(data.columns[0].width, 16);
     EXPECT_EQ(data.columns[0].msb, 15);
     EXPECT_EQ(data.columns[0].lsb, 0);
@@ -377,13 +377,13 @@ TEST(ProbeCaptureCsv, ParseRealHeaderAndValues) {
 
 TEST(ProbeCaptureCsv, ToleratesBomAndTrailingNewline) {
     const std::string text = std::string("\xEF\xBB\xBF") +
-                             "Sample,Trigger,WHG/a[7:0]\n"
+                             "Sample,Trigger,TOP/a[7:0]\n"
                              "0,0,00000001\n"
                              "1,0,11111111\n";
     const CaptureData data = fpgalsp::probe::ParseCaptureCsv(text);
     ASSERT_TRUE(data.ok) << data.error;
     ASSERT_EQ(data.columns.size(), 1u);
-    EXPECT_EQ(data.columns[0].bus, "WHG/a");
+    EXPECT_EQ(data.columns[0].bus, "TOP/a");
     EXPECT_EQ(data.columns[0].width, 8);
     ASSERT_EQ(data.rows.size(), 2u);
     EXPECT_EQ(data.rows[0].values[0], 1u);
@@ -409,7 +409,7 @@ fpgalsp::project::Project MakeProject(const std::string& dir) {
     project.al_path = dir + "/corpus_delta.al";
     project.family = "PH1";
     project.device = "PH1A100SFG676";
-    project.top = "WHG";
+    project.top = "TOP";
     return project;
 }
 
@@ -417,9 +417,9 @@ fpgalsp::project::Project MakeProject(const std::string& dir) {
 // 供 status / verify 的 ready 场景共用，避免两边手抄同一份 fixture 抄歪。
 std::vector<std::string> MatchingSignals() {
     std::vector<std::string> signals;
-    for (const char* bus : {"pwm_reg0_i", "pwm_reg1_i"}) {
+    for (const char* bus : {"bus_alpha", "bus_beta"}) {
         for (int bit = 0; bit < 16; ++bit) {
-            signals.push_back(std::string("WHG/") + bus + "[" + std::to_string(bit) + "]");
+            signals.push_back(std::string("TOP/") + bus + "[" + std::to_string(bit) + "]");
         }
     }
     return signals;
@@ -457,9 +457,9 @@ TEST(ProbeStatus, ReportsReadyWithMdnAndCompiledWatcher) {
     const fpgalsp::project::Project project = MakeProject(temp.path());
     // 清单必须与 kRealCwc 里那两条 bus 逐位一致，否则会被判成 stale
     std::vector<std::string> matching;
-    for (const char* bus : {"pwm_reg0_i", "pwm_reg1_i"}) {
+    for (const char* bus : {"bus_alpha", "bus_beta"}) {
         for (int bit = 0; bit < 16; ++bit) {
-            matching.push_back(std::string("WHG/") + bus + "[" + std::to_string(bit) + "]");
+            matching.push_back(std::string("TOP/") + bus + "[" + std::to_string(bit) + "]");
         }
     }
     Write(fpgalsp::probe::MdnPath(project),
@@ -549,11 +549,11 @@ TEST(ProbeCache, MdnCacheInvalidatesWhenTheFileChanges) {
     ASSERT_FALSE(before.signals.empty());
 
     // 内容与长度都变（也保证 stamp 一定不同，不依赖 mtime 粒度）
-    Write(path, "mark_debug { WHG/other_bus[0] WHG/other_bus[1] WHG/other_bus[2] }\n");
+    Write(path, "mark_debug { TOP/other_bus[0] TOP/other_bus[1] TOP/other_bus[2] }\n");
     const MdnConfig after = fpgalsp::probe::ReadMdn(path);
     EXPECT_EQ(after.signals,
-              (std::vector<std::string>{"WHG/other_bus[0]", "WHG/other_bus[1]",
-                                        "WHG/other_bus[2]"}));
+              (std::vector<std::string>{"TOP/other_bus[0]", "TOP/other_bus[1]",
+                                        "TOP/other_bus[2]"}));
 
     // 删掉文件：exists=false 且带 error（缓存不能把"已删除"当成旧内容）
     std::error_code ec;
@@ -571,9 +571,9 @@ TEST(ProbeCache, WriteMdnInvalidatesTheCacheExplicitly) {
     (void)fpgalsp::probe::ReadMdn(path);  // 先把它塞进缓存
 
     std::string error;
-    ASSERT_TRUE(fpgalsp::probe::WriteMdn(temp.path(), path, {"WHG/x[1]"}, &error)) << error;
+    ASSERT_TRUE(fpgalsp::probe::WriteMdn(temp.path(), path, {"TOP/x[1]"}, &error)) << error;
     const MdnConfig after = fpgalsp::probe::ReadMdn(path);
-    EXPECT_EQ(after.signals, (std::vector<std::string>{"WHG/x[1]"}))
+    EXPECT_EQ(after.signals, (std::vector<std::string>{"TOP/x[1]"}))
         << "写路径必须先失效缓存（不依赖文件系统 mtime 精度）";
 }
 
@@ -640,7 +640,7 @@ TEST(ProbeConfigure, DryRunDoesNotTouchTheFile) {
         fpgalsp::platform::try_read_file_utf8(fpgalsp::probe::MdnPath(project)).value_or("");
 
     const fpgalsp::jsonrpc::Json result =
-        fpgalsp::probe::Configure(project, {"WHG/ANPC_init0/ANPC_SVPWM_init/cnt[0]"}, false);
+        fpgalsp::probe::Configure(project, {"TOP/ANPC_init0/ANPC_SVPWM_init/cnt[0]"}, false);
     EXPECT_TRUE(result.value("ok", false)) << result.dump();
     EXPECT_FALSE(result.value("written", true));
     EXPECT_EQ(result.value("count", 0), 1);
@@ -661,7 +661,7 @@ TEST(ProbeConfigure, WritesAndReportsAddedAndRemoved) {
     Write(fpgalsp::probe::MdnPath(project), kRealMdn);
 
     const fpgalsp::jsonrpc::Json result =
-        fpgalsp::probe::Configure(project, {"WHG/keep[0]", "WHG/keep[1]"}, true);
+        fpgalsp::probe::Configure(project, {"TOP/keep[0]", "TOP/keep[1]"}, true);
     EXPECT_TRUE(result.value("ok", false)) << result.dump();
     EXPECT_TRUE(result.value("written", false));
     EXPECT_EQ(result.value("count", 0), 2);
@@ -671,7 +671,7 @@ TEST(ProbeConfigure, WritesAndReportsAddedAndRemoved) {
     const MdnConfig after = fpgalsp::probe::ReadMdn(fpgalsp::probe::MdnPath(project));
     ASSERT_TRUE(after.ok);
     ASSERT_EQ(after.signals.size(), 2u);
-    EXPECT_EQ(after.signals[0], "WHG/keep[0]");
+    EXPECT_EQ(after.signals[0], "TOP/keep[0]");
 }
 
 // -----------------------------------------------------------------------------
@@ -691,23 +691,23 @@ TEST(ProbeConfigure, AppendKeepsExistingSignals) {
     Write(fpgalsp::probe::MdnPath(project), kRealMdn);
     // 先整体写入两项
     const auto first =
-        fpgalsp::probe::Configure(project, {"WHG/keep[0]", "WHG/keep[1]"}, true);
+        fpgalsp::probe::Configure(project, {"TOP/keep[0]", "TOP/keep[1]"}, true);
     ASSERT_TRUE(first.value("ok", false)) << first.dump();
     ASSERT_EQ(first.value("count", 0), 2);
     // 再追加一项：既有的两项必须还在
     const auto second =
-        fpgalsp::probe::Configure(project, {"WHG/extra[0]"}, true, false, std::string(), 0,
+        fpgalsp::probe::Configure(project, {"TOP/extra[0]"}, true, false, std::string(), 0,
                                   {}, false, /*append=*/true);
     ASSERT_TRUE(second.value("ok", false)) << second.dump();
     EXPECT_EQ(second.value("count", 0), 3);
     const MdnConfig after = fpgalsp::probe::ReadMdn(fpgalsp::probe::MdnPath(project));
     ASSERT_TRUE(after.ok);
     ASSERT_EQ(after.signals.size(), 3u);
-    EXPECT_NE(std::find(after.signals.begin(), after.signals.end(), "WHG/keep[0]"),
+    EXPECT_NE(std::find(after.signals.begin(), after.signals.end(), "TOP/keep[0]"),
               after.signals.end()) << "append 不能丢掉既有项";
-    EXPECT_NE(std::find(after.signals.begin(), after.signals.end(), "WHG/keep[1]"),
+    EXPECT_NE(std::find(after.signals.begin(), after.signals.end(), "TOP/keep[1]"),
               after.signals.end()) << "append 不能丢掉既有项";
-    EXPECT_NE(std::find(after.signals.begin(), after.signals.end(), "WHG/extra[0]"),
+    EXPECT_NE(std::find(after.signals.begin(), after.signals.end(), "TOP/extra[0]"),
               after.signals.end());
 }
 
@@ -723,13 +723,13 @@ TEST(ProbeConfigure, AppendExpandsRangesAndDedups) {
     Write(fpgalsp::probe::MdnPath(project), kRealMdn);
     // 先放 8 位
     std::vector<std::string> low;
-    for (int i = 0; i < 8; ++i) low.push_back("WHG/bus[" + std::to_string(i) + "]");
+    for (int i = 0; i < 8; ++i) low.push_back("TOP/bus[" + std::to_string(i) + "]");
     const auto first = fpgalsp::probe::Configure(project, low, true);
     ASSERT_TRUE(first.value("ok", false)) << first.dump();
     ASSERT_EQ(first.value("count", 0), 8);
     // 追加整条总线：应补齐高 8 位，且低 8 位不重复
     const auto second =
-        fpgalsp::probe::Configure(project, {"WHG/bus[15:0]"}, true, false, std::string(), 0,
+        fpgalsp::probe::Configure(project, {"TOP/bus[15:0]"}, true, false, std::string(), 0,
                                   {}, false, /*append=*/true);
     ASSERT_TRUE(second.value("ok", false)) << second.dump();
     EXPECT_EQ(second.value("count", 0), 16) << second.dump();
@@ -752,7 +752,7 @@ TEST(ProbeConfigure, AppendIsIdempotent) {
     }
     Write(fpgalsp::probe::MdnPath(project), kRealMdn);
     const auto first =
-        fpgalsp::probe::Configure(project, {"WHG/x[3:0]"}, true, false, std::string(), 0,
+        fpgalsp::probe::Configure(project, {"TOP/x[3:0]"}, true, false, std::string(), 0,
                                   {}, false, /*append=*/true);
     ASSERT_TRUE(first.value("ok", false)) << first.dump();
     // kRealMdn 已有 9 条，追加 4 位后应为 13（用相对断言，别写死总数）。
@@ -761,7 +761,7 @@ TEST(ProbeConfigure, AppendIsIdempotent) {
     ASSERT_EQ(first["added"].size(), 4u) << first["added"].dump();
     // 同一批再追加一次：不应产生任何新增
     const auto second =
-        fpgalsp::probe::Configure(project, {"WHG/x[3:0]"}, true, false, std::string(), 0,
+        fpgalsp::probe::Configure(project, {"TOP/x[3:0]"}, true, false, std::string(), 0,
                                   {}, false, /*append=*/true);
     ASSERT_TRUE(second.value("ok", false)) << second.dump();
     EXPECT_EQ(second.value("count", 0), base + 4) << "总数不能变";
@@ -803,7 +803,7 @@ TEST(ProbeConfigure, RejectsInjectionSignalNames) {
 
     // write:true —— ok:false + 明确 error，且不落盘
     const fpgalsp::jsonrpc::Json written = fpgalsp::probe::Configure(
-        project, {"WHG/x} ; exec calc ; #{"}, true);
+        project, {"TOP/x} ; exec calc ; #{"}, true);
     EXPECT_FALSE(written.value("ok", true)) << written.dump();
     EXPECT_FALSE(written.value("written", false));
     EXPECT_NE(written.value("reason", std::string()).find("illegal probe signal name"),
@@ -814,14 +814,14 @@ TEST(ProbeConfigure, RejectsInjectionSignalNames) {
     EXPECT_EQ(before, after) << "拒绝时 user.mdn 必须逐字节不变";
 
     // dry-run 也不能"看起来成功"：注入名字一律 ok:false。
-    const fpgalsp::jsonrpc::Json dry = fpgalsp::probe::Configure(project, {"WHG/x;exec"}, false);
+    const fpgalsp::jsonrpc::Json dry = fpgalsp::probe::Configure(project, {"TOP/x;exec"}, false);
     EXPECT_FALSE(dry.value("ok", true)) << dry.dump();
     EXPECT_NE(dry.value("reason", std::string()).find("illegal probe signal name"),
               std::string::npos);
 
     // 合法总线范围（真实形态）仍成功。
     const fpgalsp::jsonrpc::Json ok = fpgalsp::probe::Configure(
-        project, {"WHG/pwm_reg0_i[15:0]"}, false);
+        project, {"TOP/bus_alpha[15:0]"}, false);
     EXPECT_TRUE(ok.value("ok", false)) << ok.dump();
     EXPECT_EQ(ok.value("count", 0), 16);
 }
@@ -836,7 +836,7 @@ TEST(ProbeConfigure, RefusesToOperateOnUserMdnWithIllegalName) {
         std::error_code ec;
         fs::create_directories(fs::path(fpgalsp::probe::ChipDebuggerDir(project)), ec);
     }
-    Write(fpgalsp::probe::MdnPath(project), "mark_debug { WHG/a[0];exec calc }\n");
+    Write(fpgalsp::probe::MdnPath(project), "mark_debug { TOP/a[0];exec calc }\n");
 
     const MdnConfig read = fpgalsp::probe::ReadMdn(fpgalsp::probe::MdnPath(project));
     EXPECT_FALSE(read.ok);
@@ -885,7 +885,7 @@ TEST(ProbeStatus, SamplingIsReportedAsImmutable) {
 TEST(ProbeVerify, ReportsNoBitstreamWhenWatcherIsMissing) {
     ScopedTempDir temp("verify_nocwc");
     const fpgalsp::project::Project project = MakeProject(temp.path());
-    Write(fpgalsp::probe::MdnPath(project), "mark_debug { WHG/cnt[0] WHG/cnt[1] }\n");
+    Write(fpgalsp::probe::MdnPath(project), "mark_debug { TOP/cnt[0] TOP/cnt[1] }\n");
 
     const fpgalsp::jsonrpc::Json result = fpgalsp::probe::Verify(project, false);
     EXPECT_TRUE(result.value("ok", false)) << result.dump();
@@ -926,12 +926,12 @@ TEST(ProbeVerify, SplitsPartialAndDroppedBusesAndFlagsStale) {
     bool reg6_dropped = false;
     for (const auto& bus : result["buses"]) {
         const std::string name = bus.value("name", std::string());
-        if (name == "pwm_reg0_i") {
+        if (name == "bus_alpha") {
             reg0_embedded = bus.value("status", std::string()) == "embedded";
             EXPECT_EQ(bus.value("embedded_bits", -1), 4);
             EXPECT_EQ(bus.value("missing_bits", -1), 0);
         }
-        if (name == "pwm_reg6_i") {
+        if (name == "bus_eta") {
             reg6_dropped = bus.value("status", std::string()) == "dropped";
             EXPECT_EQ(bus.value("embedded_bits", -1), 0);
             EXPECT_EQ(bus.value("missing_bits", -1), 1);
@@ -944,8 +944,8 @@ TEST(ProbeVerify, SplitsPartialAndDroppedBusesAndFlagsStale) {
 
     const auto& missing = result["missing_nets"];
     ASSERT_EQ(missing.size(), 2u) << result.dump();
-    EXPECT_EQ(missing[0].get<std::string>(), "WHG/pwm_reg6_i[0]");
-    EXPECT_EQ(missing[1].get<std::string>(), "WHG/pwm_reg7_i[0]");
+    EXPECT_EQ(missing[0].get<std::string>(), "TOP/bus_eta[0]");
+    EXPECT_EQ(missing[1].get<std::string>(), "TOP/bus_theta[0]");
     EXPECT_FALSE(result.value("truncated", true));
     EXPECT_NE(result["hints"].dump().find("cross-clock-domain"), std::string::npos);
 }
@@ -953,7 +953,7 @@ TEST(ProbeVerify, SplitsPartialAndDroppedBusesAndFlagsStale) {
 TEST(ProbeVerify, KnownNameCallbackDistinguishesNotFoundFromDropped) {
     ScopedTempDir temp("verify_known");
     const fpgalsp::project::Project project = MakeProject(temp.path());
-    Write(fpgalsp::probe::MdnPath(project), "mark_debug { WHG/typo_sig[0] }\n");
+    Write(fpgalsp::probe::MdnPath(project), "mark_debug { TOP/typo_sig[0] }\n");
     Write(fpgalsp::probe::CompiledCwc(project), kRealCwc);
 
     const auto result = fpgalsp::probe::Verify(
@@ -972,7 +972,7 @@ TEST(ProbeVerify, TruncatesMissingNetsUnlessIncludeBits) {
     const fpgalsp::project::Project project = MakeProject(temp.path());
     std::vector<std::string> signals;
     for (int bit = 0; bit < 40; ++bit) {
-        signals.push_back("WHG/gone[" + std::to_string(bit) + "]");
+        signals.push_back("TOP/gone[" + std::to_string(bit) + "]");
     }
     Write(fpgalsp::probe::MdnPath(project), MarkDebugLine(signals));
     Write(fpgalsp::probe::CompiledCwc(project), kRealCwc);
@@ -991,30 +991,30 @@ TEST(ProbeVerify, TruncatesMissingNetsUnlessIncludeBits) {
 // -----------------------------------------------------------------------------
 
 TEST(ProbeDisabled, ResolvesBusBaseSingleBitAndRangeEntries) {
-    // 整条总线（WHG/e2e_hstat 形态）、单根、范围三种写法都要能落到具体位上
+    // 整条总线（TOP/bus_status 形态）、单根、范围三种写法都要能落到具体位上
     const fpgalsp::probe::DisabledPlan plan = fpgalsp::probe::ResolveDisabled(
-        MatchingSignals(), {"WHG/pwm_reg0_i", "WHG/pwm_reg1_i[3]", "WHG/pwm_reg1_i[6:4]"});
+        MatchingSignals(), {"TOP/bus_alpha", "TOP/bus_beta[3]", "TOP/bus_beta[6:4]"});
     EXPECT_TRUE(plan.unresolved.empty()) << joined(plan.unresolved);
     EXPECT_EQ(plan.bits.size(), 16u + 1u + 3u);
-    EXPECT_TRUE(plan.IsBitDisabled("WHG/pwm_reg0_i[0]"));
-    EXPECT_TRUE(plan.IsBitDisabled("WHG/pwm_reg0_i[15]"));
-    EXPECT_TRUE(plan.IsBitDisabled("WHG/pwm_reg1_i[3]"));
-    EXPECT_TRUE(plan.IsBitDisabled("WHG/pwm_reg1_i[4]"));
-    EXPECT_TRUE(plan.IsBitDisabled("WHG/pwm_reg1_i[6]"));
-    EXPECT_FALSE(plan.IsBitDisabled("WHG/pwm_reg1_i[7]"));
+    EXPECT_TRUE(plan.IsBitDisabled("TOP/bus_alpha[0]"));
+    EXPECT_TRUE(plan.IsBitDisabled("TOP/bus_alpha[15]"));
+    EXPECT_TRUE(plan.IsBitDisabled("TOP/bus_beta[3]"));
+    EXPECT_TRUE(plan.IsBitDisabled("TOP/bus_beta[4]"));
+    EXPECT_TRUE(plan.IsBitDisabled("TOP/bus_beta[6]"));
+    EXPECT_FALSE(plan.IsBitDisabled("TOP/bus_beta[7]"));
     // 整条总线保持基名，单根/范围展开成逐位
-    EXPECT_NE(std::find(plan.entries.begin(), plan.entries.end(), "WHG/pwm_reg0_i"),
+    EXPECT_NE(std::find(plan.entries.begin(), plan.entries.end(), "TOP/bus_alpha"),
               plan.entries.end());
-    EXPECT_NE(std::find(plan.entries.begin(), plan.entries.end(), "WHG/pwm_reg1_i[3]"),
+    EXPECT_NE(std::find(plan.entries.begin(), plan.entries.end(), "TOP/bus_beta[3]"),
               plan.entries.end());
 }
 
 TEST(ProbeDisabled, ReportsUnresolvedEntriesWithoutFailing) {
     const fpgalsp::probe::DisabledPlan plan =
-        fpgalsp::probe::ResolveDisabled(MatchingSignals(), {"WHG/typo_sig", "WHG/pwm_reg0_i"});
-    EXPECT_TRUE(plan.IsBitDisabled("WHG/pwm_reg0_i[0]"));
+        fpgalsp::probe::ResolveDisabled(MatchingSignals(), {"TOP/typo_sig", "TOP/bus_alpha"});
+    EXPECT_TRUE(plan.IsBitDisabled("TOP/bus_alpha[0]"));
     ASSERT_EQ(plan.unresolved.size(), 1u);
-    EXPECT_EQ(plan.unresolved[0], "WHG/typo_sig");
+    EXPECT_EQ(plan.unresolved[0], "TOP/typo_sig");
 }
 
 TEST(ProbeConfigure, ReportsDisabledAndEnabledCounts) {
@@ -1029,10 +1029,10 @@ TEST(ProbeConfigure, ReportsDisabledAndEnabledCounts) {
     Write(fpgalsp::probe::MdnPath(project), MarkDebugLine(MatchingSignals()));
 
     const auto result = fpgalsp::probe::Configure(project, {}, false, false, std::string(), 0,
-                                                  {"WHG/pwm_reg0_i"}, true);
+                                                  {"TOP/bus_alpha"}, true);
     EXPECT_TRUE(result.value("ok", false)) << result.dump();
     ASSERT_EQ(result["disabled"].size(), 1u) << result.dump();
-    EXPECT_EQ(result["disabled"][0].get<std::string>(), "WHG/pwm_reg0_i");
+    EXPECT_EQ(result["disabled"][0].get<std::string>(), "TOP/bus_alpha");
     EXPECT_EQ(result.value("disabled_count", 0), 16);
     // bit_count/bus_count 保持"清单全量"的旧语义，enabled_* 才是真正占资源的量
     EXPECT_EQ(result.value("bit_count", 0), 32);
@@ -1057,11 +1057,11 @@ TEST(ProbeConfigure, WarnsButDoesNotFailOnUnresolvedDisabled) {
     Write(fpgalsp::probe::MdnPath(project), MarkDebugLine(MatchingSignals()));
 
     const auto result = fpgalsp::probe::Configure(project, {}, false, false, std::string(), 0,
-                                                  {"WHG/not_here"}, true);
+                                                  {"TOP/not_here"}, true);
     EXPECT_TRUE(result.value("ok", false)) << result.dump();
     EXPECT_EQ(result.value("disabled_count", 0), 0);
     ASSERT_TRUE(result.contains("unresolved_disabled")) << result.dump();
-    EXPECT_EQ(result["unresolved_disabled"][0].get<std::string>(), "WHG/not_here");
+    EXPECT_EQ(result["unresolved_disabled"][0].get<std::string>(), "TOP/not_here");
     EXPECT_NE(result.value("warning", std::string()).find("not part of the probe list"),
               std::string::npos);
 }
@@ -1078,18 +1078,18 @@ TEST(ProbeConfigure, PersistsDisabledIntoConfigTxtAndReadsItBack) {
     Write(fpgalsp::probe::MdnPath(project), MarkDebugLine(MatchingSignals()));
 
     const auto written = fpgalsp::probe::Configure(project, MatchingSignals(), true, false,
-                                                   std::string(), 0, {"WHG/pwm_reg1_i[7]"}, true);
+                                                   std::string(), 0, {"TOP/bus_beta[7]"}, true);
     ASSERT_TRUE(written.value("written", false)) << written.dump();
     const fpgalsp::probe::ProbeBuildConfig config =
         fpgalsp::probe::ReadProbeBuildConfig(project);
     ASSERT_EQ(config.disabled.size(), 1u) << fpgalsp::probe::ProbeConfigPath(project);
-    EXPECT_EQ(config.disabled[0], "WHG/pwm_reg1_i[7]");
+    EXPECT_EQ(config.disabled[0], "TOP/bus_beta[7]");
 
     // 不给 disabled 参数 = 沿用落盘的那份（按当前清单重新解析）
     const auto read = fpgalsp::probe::Configure(project, {}, false);
     EXPECT_EQ(read.value("disabled_count", 0), 1);
     ASSERT_EQ(read["disabled"].size(), 1u) << read.dump();
-    EXPECT_EQ(read["disabled"][0].get<std::string>(), "WHG/pwm_reg1_i[7]");
+    EXPECT_EQ(read["disabled"][0].get<std::string>(), "TOP/bus_beta[7]");
 }
 
 TEST(ProbeCwc, RendersDisabledBusesAndNets) {
@@ -1103,7 +1103,7 @@ TEST(ProbeCwc, RendersDisabledBusesAndNets) {
     config.has_depth = true;
     config.depth = 1024;
     // 整条 disabled + 单根 disabled 两种形态一起覆盖
-    config.disabled = {"WHG/pwm_reg0_i", "WHG/pwm_reg1_i[3]"};
+    config.disabled = {"TOP/bus_alpha", "TOP/bus_beta[3]"};
     std::string error;
     fpgalsp::jsonrpc::Json info = fpgalsp::jsonrpc::Json::object();
     const std::string text = fpgalsp::probe::BuildCwcFromConfig(
@@ -1112,21 +1112,21 @@ TEST(ProbeCwc, RendersDisabledBusesAndNets) {
     ASSERT_FALSE(text.empty()) << error;
 
     // bus 节点：整条 disable 的 is_enabled="no"，只 disable 一根的仍是 "yes"
-    EXPECT_NE(text.find("<bus name=\"pwm_reg0_i[15:0]\" clock=\"reg_init/clk\""),
+    EXPECT_NE(text.find("<bus name=\"bus_alpha[15:0]\" clock=\"reg_init/clk\""),
               std::string::npos) << "disabled 的 bus 仍必须出现在 XML 里";
     EXPECT_NE(text.find("type=\"MARK_DEBUG_PROBE\" is_enabled=\"no\""), std::string::npos);
     EXPECT_NE(text.find("type=\"MARK_DEBUG_PROBE\" is_enabled=\"yes\""), std::string::npos);
     // net 节点：data/trig 与 signal_vec 的 cond/capture_cond
-    EXPECT_NE(text.find("<net name=\"pwm_reg1_i[3]\" const=\"false\" data=\"disable\" "
+    EXPECT_NE(text.find("<net name=\"bus_beta[3]\" const=\"false\" data=\"disable\" "
                         "trig=\"disable\"/>"),
               std::string::npos);
-    EXPECT_NE(text.find("<net name=\"pwm_reg1_i[2]\" const=\"false\" data=\"enable\" "
+    EXPECT_NE(text.find("<net name=\"bus_beta[2]\" const=\"false\" data=\"enable\" "
                         "trig=\"enable\"/>"),
               std::string::npos);
-    EXPECT_NE(text.find("<net name=\"pwm_reg1_i[3]\" cond=\"dont_care\" "
+    EXPECT_NE(text.find("<net name=\"bus_beta[3]\" cond=\"dont_care\" "
                         "capture_cond=\"dont_care\"/>"),
               std::string::npos);
-    EXPECT_NE(text.find("<net name=\"pwm_reg1_i[2]\" cond=\"low\" capture_cond=\"low\"/>"),
+    EXPECT_NE(text.find("<net name=\"bus_beta[2]\" cond=\"low\" capture_cond=\"low\"/>"),
               std::string::npos);
 
     // 回读：cwc 里的 disable 数量（GUI/回读一致性）
@@ -1156,10 +1156,10 @@ TEST(ProbeCwc, WatcherPathRendersDisabledAndChecksOnlyEnabledWidths) {
     // 状态目录已迁到系统 temp（platform::state_dir）；测试跟着写同一处
     Write(fpgalsp::platform::state_dir(project.dir) + "/probe/history.cwc",
           "<chipwatcher><watcher_nodes>"
-          "<bus name=\"pwm_reg0_i[15:0]\" clock=\"reg_init/clk\" inst=\"auto_created_cwc1\" "
+          "<bus name=\"bus_alpha[15:0]\" clock=\"reg_init/clk\" inst=\"auto_created_cwc1\" "
           "type=\"MARK_DEBUG_PROBE\" is_enabled=\"yes\"/></watcher_nodes></chipwatcher>\n");
 
-    // TD 的 watcher 产物：整条 disabled 的 pwm_reg0_i 已被摘掉，只剩 pwm_reg1_i。
+    // TD 的 watcher 产物：整条 disabled 的 bus_alpha 已被摘掉，只剩 bus_beta。
     // 部分 disabled 的 bus 保留全宽（16），DIN 计数落在 [15,16] —— 容差检查要接住。
     const std::string watcher_dir =
         project.dir + "/" + project.name + "_Runs/syn_1/cw/auto_created_cwc1";
@@ -1189,7 +1189,7 @@ TEST(ProbeCwc, WatcherPathRendersDisabledAndChecksOnlyEnabledWidths) {
           "</sub_bid_info>\n</INST_ERAM>\n");
 
     fpgalsp::probe::ProbeBuildConfig config;
-    config.disabled = {"WHG/pwm_reg0_i", "WHG/pwm_reg1_i[3]"};
+    config.disabled = {"TOP/bus_alpha", "TOP/bus_beta[3]"};
     ASSERT_TRUE(fpgalsp::probe::WriteProbeBuildConfig(project, config));
 
     std::string error;
@@ -1221,7 +1221,7 @@ TEST(ProbeStatus, ReportsDisabledRequestAndRenderedCounts) {
     fpgalsp::probe::ProbeBuildConfig config;
     config.has_clock = true;
     config.clock = "reg_init/clk";
-    config.disabled = {"WHG/pwm_reg0_i"};
+    config.disabled = {"TOP/bus_alpha"};
     ASSERT_TRUE(fpgalsp::probe::WriteProbeBuildConfig(project, config));
     Write(fpgalsp::probe::CompiledCwc(project), kRealCwc);
 
@@ -1309,13 +1309,13 @@ TEST(ProbeCwc, GateSidecarKeepsBusListAndSplicesFreshEramRows) {
     gate += "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n";
     gate += "<chipwatcher version=\"3.070000\" project_name=\"corpus_delta\" "
             "chip_name=\"PH1A100SFG676\">\n\t<watcher_nodes>\n";
-    gate += "\t\t<bus name=\"pwm_reg0_i[15:0]\" clock=\"reg_init/clk\" "
+    gate += "\t\t<bus name=\"bus_alpha[15:0]\" clock=\"reg_init/clk\" "
             "inst=\"auto_created_cwc1\" type=\"MARK_DEBUG_PROBE\" is_enabled=\"yes\">\n";
-    gate += "\t\t\t<net name=\"pwm_reg0_i[15]\" const=\"false\" data=\"enable\" "
+    gate += "\t\t\t<net name=\"bus_alpha[15]\" const=\"false\" data=\"enable\" "
             "trig=\"enable\"/>\n\t\t</bus>\n";
-    gate += "\t\t<bus name=\"pwm_reg1_i[15:0]\" clock=\"reg_init/clk\" "
+    gate += "\t\t<bus name=\"bus_beta[15:0]\" clock=\"reg_init/clk\" "
             "inst=\"auto_created_cwc1\" type=\"MARK_DEBUG_PROBE\" is_enabled=\"no\">\n";
-    gate += "\t\t\t<net name=\"pwm_reg1_i[15]\" const=\"false\" data=\"disable\" "
+    gate += "\t\t\t<net name=\"bus_beta[15]\" const=\"false\" data=\"disable\" "
             "trig=\"disable\"/>\n\t\t</bus>\n";
     gate += "\t</watcher_nodes>\n\t<instance name=\"auto_created_cwc1\" id=\"0\" "
             "ipgen=\"false\" inst_enable=\"true\">\n";
@@ -1342,7 +1342,7 @@ TEST(ProbeCwc, GateSidecarKeepsBusListAndSplicesFreshEramRows) {
         fpgalsp::platform::try_read_file_utf8(fpgalsp::probe::CompiledCwc(project)).value_or("");
     ASSERT_FALSE(written.empty());
     // 总线/触发/时钟原样保留（Chipwatcher code 才跟位流一致）
-    EXPECT_NE(written.find("<bus name=\"pwm_reg1_i[15:0]\" clock=\"reg_init/clk\""),
+    EXPECT_NE(written.find("<bus name=\"bus_beta[15:0]\" clock=\"reg_init/clk\""),
               std::string::npos);
     EXPECT_NE(written.find("is_enabled=\"no\""), std::string::npos);
     EXPECT_NE(written.find("clk_peroid=\"10ns\""), std::string::npos);
@@ -1374,7 +1374,7 @@ TEST(ProbeUserCfg, PatchesTemplateAndFallsBackWhenBusSetDiffers) {
     tmpl += "<chipwatcher version=\"3.070000\" project_name=\"corpus_delta\" "
             "chip_name=\"PH1A100SFG676\">\n";
     tmpl += "\t<watcher_nodes>\n";
-    for (const char* bus : {"pwm_reg0_i", "pwm_reg1_i"}) {
+    for (const char* bus : {"bus_alpha", "bus_beta"}) {
         tmpl += std::string("\t\t<bus name=\"") + bus + "[15:0]\" clock=\"reg_init/clk\" "
                 "inst=\"auto_created_cwc1\" type=\"MARK_DEBUG_PROBE\" is_enabled=\"yes\">\n";
         for (int bit = 15; bit >= 0; --bit) {
@@ -1403,7 +1403,7 @@ TEST(ProbeUserCfg, PatchesTemplateAndFallsBackWhenBusSetDiffers) {
     Write(fpgalsp::probe::CompiledCwc(project), tmpl);
 
     fpgalsp::probe::ProbeBuildConfig cfg;
-    cfg.disabled = {"WHG/pwm_reg1_i"};
+    cfg.disabled = {"TOP/bus_beta"};
     ASSERT_TRUE(fpgalsp::probe::WriteProbeBuildConfig(project, cfg));
     std::string error;
     ASSERT_TRUE(fpgalsp::probe::WriteUserCfgFromMdn(project, &error)) << error;
@@ -1414,7 +1414,7 @@ TEST(ProbeUserCfg, PatchesTemplateAndFallsBackWhenBusSetDiffers) {
     ASSERT_FALSE(written.empty());
     EXPECT_NE(written.find("is_enabled=\"no\""), std::string::npos) << "整条 disable 的总线";
     EXPECT_NE(written.find("data=\"disable\""), std::string::npos);
-    EXPECT_NE(written.find("pwm_reg0_i[15:0]"), std::string::npos);
+    EXPECT_NE(written.find("bus_alpha[15:0]"), std::string::npos);
 }
 // =============================================================================
 //  A-1：整数解析（platform/number.h）—— 取代 probe.cpp 里 30 处 std::atoi

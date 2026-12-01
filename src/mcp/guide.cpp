@@ -169,7 +169,7 @@ On-chip logic capture (Anlogic ChipWatcher).
    compiled cwc under `watcher` (`watcher.present`, `watcher.clock`,
    `watcher.sample_depth`, `watcher.net_count`, `watcher.stale`,
    `watcher.missing_in_bit`, `watcher.extra_in_bit`).
-2. `fpga_probe_config {"signals":["WHG/pwm_reg0_i[15:0]"],"write":false}` - dry
+2. `fpga_probe_config {"signals":["TOP/bus_alpha[15:0]"],"write":false}` - dry
    run listing `added`/`removed`, plus `bus_count`/`bit_count`/`budget`. Then
    `"write":true` to rewrite user.mdn. Ranges are expanded to per-bit nets.
    **No artificial cap.** Every device has its own ChipWatcher budget (on
@@ -201,9 +201,9 @@ list and in the `cwc` but consumes no debug resource (TD's own `cwc` carries
 `is_enabled="no"` on the bus and `data="disable" trig="disable"` on its nets).
 `chip_debugger/user.mdn` has only `mark_debug {...}` - no disable syntax - so the
 backend can only express it through the `cwc` it hands to `insert_debugger -cwc`:
-1. `fpga_probe_config {"signals":[...],"disabled":["WHG/e2e_hstat"],"write":true,
-   "apply_build_config":true}` - `disabled` takes a bus base (`WHG/e2e_hstat`, all
-   of its bits) or a single bit (`WHG/e2e_hstat[2]`); ranges are expanded. It is
+1. `fpga_probe_config {"signals":[...],"disabled":["TOP/bus_status"],"write":true,
+   "apply_build_config":true}` - `disabled` takes a bus base (`TOP/bus_status`, all
+   of its bits) or a single bit (`TOP/bus_status[2]`); ranges are expanded. It is
    persisted as `disabled=...` in the state dir's `probe/config.txt` (default
 `%TEMP%\fpgalsp\<project>-<hash>\probe`; the project directory is never written). Check
    `enabled_bus_count` / `enabled_bit_count` (disabled bits excluded) and

@@ -291,7 +291,7 @@ TEST(FlowRunner, AllRunsSynThenPhyThenSaveBestBits) {
 namespace {
 
 void WriteProbeMdnForHook(const fpgalsp::project::Project& project) {
-    Touch(fpgalsp::probe::MdnPath(project), "mark_debug { WHG/pwm_reg0_i[0] }\n");
+    Touch(fpgalsp::probe::MdnPath(project), "mark_debug { TOP/bus_alpha[0] }\n");
 }
 
 std::string ProbeInsertHookText(const Harness& harness, const Json& started) {

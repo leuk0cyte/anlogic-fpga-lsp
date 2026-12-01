@@ -414,7 +414,7 @@ std::vector<std::string> ParseMarkDebug(std::string_view text) {
     if (marker == std::string_view::npos) return {};
     const std::size_t open = text.find('{', marker);
     if (open == std::string_view::npos) {
-        // 允许 `mark_debug WHG/a[0]` 这种不带大括号的写法
+        // 允许 `mark_debug TOP/a[0]` 这种不带大括号的写法
         const std::size_t line_end = text.find('\n', marker);
         const std::string_view rest =
             text.substr(marker + kMarkDebug.size(),
@@ -451,7 +451,7 @@ std::string NormaliseSignal(std::string_view signal) {
     const int width = static_cast<int>(index.size());
     const int value = platform::DigitsToIntSaturating(index);
     if (value < 0) return trimmed;
-    // ⚠ 不要用固定大小的 char[]：`WHG/ANPC_init0/ANPC_SVPWM_init/cnt[0]` 这类
+    // ⚠ 不要用固定大小的 char[]：`TOP/ANPC_init0/ANPC_SVPWM_init/cnt[0]` 这类
     //    层次名有 38 个字符，`char buf[32]` 会被 snprintf 截断，静默把探针名改坏
     //    （真机上踩过：16 个 counter 位被并成 1 个 `.../ANPC_SVPWM_init/`）。
     std::string padded = std::to_string(value);
@@ -460,8 +460,8 @@ std::string NormaliseSignal(std::string_view signal) {
 }
 
 std::vector<std::string> ExpandSignalRanges(const std::vector<std::string>& signals) {
-    // `WHG/pwm_reg7_i[15:0]` / `WHG/bus[0:7]` 展开成逐位名字。
-    // 用户从 RTL 里直接复制声明（`reg [15:0] pwm_reg7_i;`）时写的是范围，
+    // `TOP/bus_theta[15:0]` / `TOP/bus[0:7]` 展开成逐位名字。
+    // 用户从 RTL 里直接复制声明（`reg [15:0] bus_theta;`）时写的是范围，
     // 但 mark_debug 要的是逐位网名 —— 让工具替他们展开，别逼用户手写 16 条。
     static const RE2 kRange(R"(^(.+?)\[(\d+):(\d+)\])");
     std::vector<std::string> out;
@@ -539,7 +539,7 @@ std::vector<std::string> NormaliseSignals(const std::vector<std::string>& signal
 
 namespace {
 
-// `WHG/a[3]` -> base=`WHG/a`、bit=3；不是这个形态返回 false。
+// `TOP/a[3]` -> base=`TOP/a`、bit=3；不是这个形态返回 false。
 bool SplitBitIndex(std::string_view name, std::string* base, int* bit) {
     const std::size_t open = name.find_last_of('[');
     if (open == std::string_view::npos || name.empty() || name.back() != ']') return false;
@@ -1023,7 +1023,7 @@ std::string CompiledData(const project::Project& project) {
 
 namespace {
 
-// 把"逐位清单"（`WHG/pwm_reg0_i[0]`）聚合成 base -> 位号集合，并去掉顶层前缀。
+// 把"逐位清单"（`TOP/bus_alpha[0]`）聚合成 base -> 位号集合，并去掉顶层前缀。
 std::map<std::string, std::set<int>> GroupBitSignals(const std::vector<std::string>& signals,
                                                      std::string_view top) {
     std::map<std::string, std::set<int>> out;
@@ -1045,7 +1045,7 @@ std::map<std::string, std::set<int>> GroupBitSignals(const std::vector<std::stri
     return out;
 }
 
-// 把 ChipWatcher 的 bus（`pwm_reg0_i[15:0]`）展开成同样的 base -> 位号集合。
+// 把 ChipWatcher 的 bus（`bus_alpha[15:0]`）展开成同样的 base -> 位号集合。
 std::map<std::string, std::set<int>> GroupBusRanges(const std::vector<CwcBus>& buses) {
     std::map<std::string, std::set<int>> out;
     for (const CwcBus& bus : buses) {
@@ -1359,7 +1359,7 @@ std::string BuildCwcFromWatcherImpl(const project::Project& project, const MdnCo
 
     // 1b) 顺序提示：TD 会把总线重排（watcher 产物里没有总线名，只有位宽），所以当位宽
     //     有重复时无法从产物反推"哪个 16 位对哪个 slot"。调用方若知道真实顺序，可用
-    //     `cwc_bus_order` 明确指定（名字可带 `WHG/` 前缀，也可只给叶子名）。
+    //     `cwc_bus_order` 明确指定（名字可带 `TOP/` 前缀，也可只给叶子名）。
     if (!bus_order.empty()) {
         const auto leaf = [](const std::string& name) {
             const std::size_t slash = name.rfind('/');
@@ -1525,9 +1525,9 @@ std::string BuildCwcFromWatcherImpl(const project::Project& project, const MdnCo
     }
 
     // 5) 拼 XML（格式与 TD 自己写出的 compiled.cwc 逐字段一致）
-    //    ⚠ 总线/网名是**相对顶层模块**的（TD 自己的 cwc 里写的是 `pwm_reg0_i[15:0]`、
-    //      `pwm_reg0_i[15]`，没有 `WHG/` 前缀）。带前缀会让"mdn ↔ bit"逐位比对判成
-    //      stale（missing e2e_cnt2l / extra WHG/e2e_cnt2l），抓取因此被拒。
+    //    ⚠ 总线/网名是**相对顶层模块**的（TD 自己的 cwc 里写的是 `bus_alpha[15:0]`、
+    //      `bus_alpha[15]`，没有 `TOP/` 前缀）。带前缀会让"mdn ↔ bit"逐位比对判成
+    //      stale（missing bus_counter / extra TOP/bus_counter），抓取因此被拒。
     const std::string top_prefix = project.top.empty() ? std::string() : project.top + "/";
     const auto rel_name = [&top_prefix](const std::string& name) {
         if (!top_prefix.empty() && name.starts_with(top_prefix)) {
@@ -1915,7 +1915,7 @@ std::string BuildCwcFromWatcher(const project::Project& project, const MdnConfig
 //  所以 disable 的正确实现是：拿现有 sidecar 当模板，只改 enable 属性。
 namespace {
 
-// 名字的"尾段"比较：`WHG/e2e_hstat` 与 `e2e_hstat` 视为同一条总线。
+// 名字的"尾段"比较：`TOP/bus_status` 与 `bus_status` 视为同一条总线。
 std::string_view TailName(std::string_view name) {
     const std::size_t slash = name.rfind('/');
     return slash == std::string_view::npos ? name : name.substr(slash + 1);
@@ -2542,7 +2542,7 @@ jsonrpc::Json WriteCompiledCwcAfterPhy(const project::Project& project) {
 // 多实例（多时钟域）支持
 // =============================================================================
 //  TD 会按时钟域把一个 mdn 拆成多个 watcher：`syn_1/cw/auto_created_cwc1`、
-//  `auto_created_cwc2` …（CorpusAlpha 实测：cntT_q->clk->cwc1，d1_tx_s1->trans/clk->cwc2）。
+//  `auto_created_cwc2` …（CorpusAlpha 实测：cnt_reg->clk->cwc1，tx_stage1->trans/clk->cwc2）。
 //  抓取只能一个实例一个实例来（`config_chatcher` 一次只导入一个实例），所以需要：
 //    1. 列出实例（名字 + 目录 + 位宽/DIN）；
 //    2. 把 mdn 按"该实例包含哪些总线"切开（用 TD 的 `report_cwc_status` 节点表，
@@ -2579,7 +2579,7 @@ std::vector<WatcherInstanceInfo> EnumerateWatcherInstances(const project::Projec
 // bus -> watcher 实例映射（多时钟域抓取的前提）
 // =============================================================================
 //  `report_cwc_status` 的节点表逐条给出：`bus[15:0] | MARK_DEBUG_PROBE | Yes | clock | instance`
-//  （CorpusAlpha 实测：cntT_q -> cwc1/clk，d1_tx_s1 -> cwc2/trans/clk）。有了它才能把 mdn 按实例
+//  （CorpusAlpha 实测：cnt_reg -> cwc1/clk，tx_stage1 -> cwc2/trans/clk）。有了它才能把 mdn 按实例
 //  切开、按实例生成 cwc 再逐个抓取。结果按 gate.db 的 (mtime,size) 缓存在 state dir。
 struct WatcherMapNode {
     std::string bus;
@@ -2864,8 +2864,8 @@ std::string QuerySampleClockFromGateDb(const td::TdChoice& td, const project::Pr
     }
 
     // 解析：`auto_created_cwc1 | 1024 | reg_init/clk | 0 | ...`
-    //  ⚠ TD 会**按时钟域拆成多个 watcher 实例**（CorpusAlpha 实测：cntT_q -> clk 的 cwc1、
-    //    d1_tx_s1 -> trans/clk 的 cwc2）。这里取第一个作为默认采样时钟，并把全部实例
+    //  ⚠ TD 会**按时钟域拆成多个 watcher 实例**（CorpusAlpha 实测：cnt_reg -> clk 的 cwc1、
+    //    tx_stage1 -> trans/clk 的 cwc2）。这里取第一个作为默认采样时钟，并把全部实例
     //    连同各自的时钟一起返回给调用方，便于后续按实例抓取。
     std::string clock;
     std::vector<std::pair<std::string, std::string>> instances;
@@ -2927,7 +2927,7 @@ std::string EnsureCwcForInstance(const td::TdChoice& td, const project::Project&
         return fail("cannot resolve bus->watcher mapping: " + map_error);
     }
     // 该实例负责的总线（按叶子名匹配）
-    // 报告里的总线名带位宽（`cntT_q[15:0]`），mdn 里是 `top/cntT_q[0]`；两者都归一到
+    // 报告里的总线名带位宽（`cnt_reg[15:0]`），mdn 里是 `top/cnt_reg[0]`；两者都归一到
     // "去掉层级前缀与位宽"的基名再比较，否则永远匹配不上（实测踩过）。
     const auto base_of = [](const std::string& name) {
         std::string text = name;
@@ -3396,7 +3396,7 @@ jsonrpc::Json Configure(const project::Project& project, const std::vector<std::
                 return names;
             }() +
             ". Disabled entries are matched against the current signal list; a bus base "
-            "(WHG/x) disables all of its bits, WHG/x[2] disables a single bit.";
+            "(TOP/x) disables all of its bits, TOP/x[2] disables a single bit.";
     }
     // ⚠ 故意**不**设上限：每颗芯片的 ChipWatcher 预算不同（TD 在 phy 阶段自己会报错），
     //   而且 GUI 里可以对任意信号 mark_debug、也可以 disable 掉列表里的条目
@@ -3416,7 +3416,7 @@ jsonrpc::Json Configure(const project::Project& project, const std::vector<std::
         const std::string large =
             "this is a large probe list (4 buses / 64 bits is what worked on PH1A100SFG676); "
             "TD enforces the real per-device limit at the phy stage - if it errors, mark fewer "
-            "signals (a bus counts once, e.g. WHG/x[15:0]) and rerun stages:[\"all\"].";
+            "signals (a bus counts once, e.g. TOP/x[15:0]) and rerun stages:[\"all\"].";
         out["warning"] = out.contains("warning") && out["warning"].is_string()
                              ? out["warning"].get<std::string>() + " " + large
                              : large;
@@ -3495,7 +3495,7 @@ struct RequestedBus {
     std::vector<std::string> scalars;  // 不带 `[n]` 的标量名
 };
 
-// 去掉工程顶层前缀（`WHG/pwm_reg0_i[15:0]` -> `pwm_reg0_i[15:0]`）。
+// 去掉工程顶层前缀（`TOP/bus_alpha[15:0]` -> `bus_alpha[15:0]`）。
 // mdn 里写的是层次名，compiled.cwc 里的 bus 名可能不带顶层 —— 两边都要归一化到同一侧，
 // 否则每条探针都会被判成 missing（Status 只剥 mdn 一侧，那是历史行为，这里不动它）。
 std::string StripTopPrefix(std::string name, std::string_view top) {
@@ -3506,7 +3506,7 @@ std::string StripTopPrefix(std::string name, std::string_view top) {
     return Trim(name);
 }
 
-// `pwm_reg0_i[3]` / `pwm_reg0_i[15:0]` / `pwm_reg0_i` -> base
+// `bus_alpha[3]` / `bus_alpha[15:0]` / `bus_alpha` -> base
 std::string BusBase(std::string_view name) {
     const std::size_t open = name.find_last_of('[');
     return Trim(open == std::string_view::npos ? name : name.substr(0, open));
@@ -3866,7 +3866,7 @@ std::string PatchTrigger(std::string_view cwc_text, const CaptureOptions::Trigge
     }
     for (const auto& bus : trigger.buses) {
         if (bus.name.empty()) continue;
-        // `pwm_reg0_i` / `pwm_reg0_i[15:0]` -> base + [msb:lsb]
+        // `bus_alpha` / `bus_alpha[15:0]` -> base + [msb:lsb]
         static const RE2 kBusRange(R"(^(.+?)\[(\d+):(\d+)\])");
         std::string base = bus.name;
         std::string msb_s;
@@ -3877,7 +3877,7 @@ std::string PatchTrigger(std::string_view cwc_text, const CaptureOptions::Trigge
             msb = platform::DigitsToIntSaturating(msb_s);
             lsb = platform::DigitsToIntSaturating(lsb_s);
         } else {
-            // `pwm_reg0_i` 这种没带宽度的写法：从 .cwc 的 bus 名里补
+            // `bus_alpha` 这种没带宽度的写法：从 .cwc 的 bus 名里补
             const RE2 find_bus(R"((<bus\b[^>]*?\bname="))" + RE2::QuoteMeta(bus.name) +
                                R"((\[(\d+):(\d+)\]))");
             std::string full;

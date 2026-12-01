@@ -201,7 +201,7 @@ class ModuleTreeProvider {
      * 当前树里出现过的所有源文件（规范化路径集合）。
      *
      * 为什么需要它：`.al` 不一定放在源码目录的祖先上。真实案例——`.al` 在
-     * `<root>/corpus_delta/` 子目录，而源码通过 `../PCS_src/x.v`、`../net/y.v`
+     * `<root>/corpus_delta/` 子目录，而源码通过 `../sibling_src/x.v`、`../other/y.v`
      * 引用到**兄弟目录**。此时"文件是否在 dirname(.al) 之内"必然为假，
      * 于是打开这些文件时日志刷 `module refresh skipped (not in project)`、模块树不更新。
      *
@@ -284,7 +284,7 @@ class ModuleTreeProvider {
         const paths = Array.isArray(event.paths) ? event.paths.filter(Boolean) : [];
         if (paths.length) {
             // 与 ownsFile 同一判据：目录包含 **或** 出现在当前树里。
-            // （只按目录判断会把 `../PCS_src/x.v` 这类跨目录源码误判为"别的工程"。）
+            // （只按目录判断会把 `../sibling_src/x.v` 这类跨目录源码误判为"别的工程"。）
             if (!paths.some((path) => this.ownsFile(path))) {
                 this.stats.ignored += 1;
                 return 'ignored';

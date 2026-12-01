@@ -4165,7 +4165,7 @@ Json Bridge::ProbeConfigTool(const Json& arguments) {
     }
     // disabled：被 disable 的条目不占 debug 资源，但仍留在清单/cwc 里
     // （bus `is_enabled="no"`、net `data="disable" trig="disable"`）。
-    // 条目可以是整条总线（WHG/x）或单根（WHG/x[2]）；不给 = 沿用落盘的那份。
+    // 条目可以是整条总线（TOP/x）或单根（TOP/x[2]）；不给 = 沿用落盘的那份。
     std::vector<std::string> disabled;
     bool has_disabled = false;
     if (const auto it = arguments.find("disabled");
@@ -4420,12 +4420,12 @@ Json Bridge::ProbeCaptureTool(const Json& arguments) {
         for (const Json& item : *it) {
             if (!item.is_object()) {
                 throw ToolError(
-                    "buses entries must be objects: {\"name\":\"pwm_reg0_i[15:0]\",\"op\":\"equal\","
+                    "buses entries must be objects: {\"name\":\"bus_alpha[15:0]\",\"op\":\"equal\","
                     "\"value\":\"0000000000000000\"}");
             }
             const std::string name = item.value("name", std::string());
             if (name.empty()) {
-                throw ToolError("buses entry is missing \"name\" (the watched bus, e.g. pwm_reg0_i[15:0])");
+                throw ToolError("buses entry is missing \"name\" (the watched bus, e.g. bus_alpha[15:0])");
             }
             probe::CaptureOptions::Trigger::BusTrigger bus;
             bus.name = name;

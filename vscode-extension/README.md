@@ -312,7 +312,7 @@ FPGA: Install MCP Configuration
 工程里 `<工程>/chip_debugger/user.mdn` 的 `mark_debug { … }` 决定**哪些内部信号被埋进 bit**：
 
 ```tcl
-mark_debug { WHG/pwm_reg0_i[0] … WHG/pwm_reg7_i[15] }
+mark_debug { TOP/bus_alpha[0] … TOP/bus_theta[15] }
 ```
 
 流程是「改清单 → 重跑 Place & Route（`insert_debugger` 在 `opt_place` 阶段执行）→

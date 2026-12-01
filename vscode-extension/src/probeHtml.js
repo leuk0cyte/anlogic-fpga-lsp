@@ -175,7 +175,7 @@ ${renderBusTable(watcher.buses, watcher.missing_in_bit)}
 <h3>Probe list (<code>chip_debugger/user.mdn</code>)</h3>
 <div id="signals">${renderSignalList(mdn.signals)}</div>
 <div class="row">
-  <textarea id="editor" placeholder="Whitespace separated hierarchical net names, appended to the existing list. Ranges are expanded: foo/pwm_reg7_i[15:0] becomes 16 nets."></textarea>
+  <textarea id="editor" placeholder="Whitespace separated hierarchical net names, appended to the existing list. Ranges are expanded: foo/bus_theta[15:0] becomes 16 nets."></textarea>
 </div>
 <div class="row">
   <button class="primary" id="apply">Append to list</button>
