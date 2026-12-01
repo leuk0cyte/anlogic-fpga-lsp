@@ -131,7 +131,9 @@ class LspClient:
                 elif "method" in message:
                     self._notifications.append(message)
                 elif "id" in message:
-                    self._responses[int(message["id"])] = message
+                    # 按**原始 id 值**索引：LSP 允许整数或字符串 id，
+                    # 后面的协议合规检查会特意用字符串 id 验证原样回显。
+                    self._responses[message["id"]] = message
                 self._cond.notify_all()
 
     def _stderr_loop(self) -> None:
@@ -148,10 +150,13 @@ class LspClient:
         self.proc.stdin.write(header + body)
         self.proc.stdin.flush()
 
-    def request(self, method: str, params, timeout: float = 30.0) -> dict:
+    def request(self, method: str, params, timeout: float = 30.0,
+                request_id=None) -> dict:
+        """发一条请求并等响应。`request_id` 用于验证 id 原样回显（自定义类型）。"""
         with self._lock:
-            request_id = self._next_id
-            self._next_id += 1
+            if request_id is None:
+                request_id = self._next_id
+                self._next_id += 1
         self._send({"jsonrpc": "2.0", "id": request_id, "method": method, "params": params})
         deadline = time.time() + timeout
         with self._cond:
@@ -504,6 +509,22 @@ def main() -> int:
         # 若两条实现漂移，这里通常会先炸（单测 FeaturesCompletionBody 还有逐字段比对）。
         check(completion.get("isIncomplete") is False,
               f"completion.isIncomplete == false（实际 {completion.get('isIncomplete')!r}）")
+
+        # ---- LSP 规范形状（raw-body 直通后仍必须成立）------------------
+        # CompletionList: { isIncomplete: boolean, items: CompletionItem[] }
+        # CompletionItem: 必填 label:string；kind 若出现必须是 1..25 的整数；
+        #                 insertTextFormat 若出现必须是 1 或 2。
+        bad_label = [i for i, item in enumerate(items)
+                     if not isinstance(item.get("label"), str) or not item["label"]]
+        check(not bad_label, f"每项都有非空字符串 label（违例 {len(bad_label)} 条）")
+        bad_kind = [item.get("label") for item in items
+                    if "kind" in item and not (isinstance(item["kind"], int)
+                                                 and 1 <= item["kind"] <= 25)]
+        check(not bad_kind, f"kind 是 1..25 的整数（违例 {len(bad_kind)} 条）")
+        bad_fmt = [item.get("label") for item in items
+                   if "insertTextFormat" in item
+                   and item["insertTextFormat"] not in (1, 2)]
+        check(not bad_fmt, f"insertTextFormat ∈ {{1,2}}（违例 {len(bad_fmt)} 条）")
         primitives = [item for item in items if item.get("kind") == 3]
         check(bool(primitives), f"completion 含器件原语候选 (kind 3)，实际 {len(primitives)}")
         redundant = [item for item in primitives if "detail" in item]
@@ -520,6 +541,35 @@ def main() -> int:
                   "snippet.insertText 含 ${1:...} tab stop")
             check(str(snippet.get("label", "")).endswith("(instantiate)"),
                   "snippet.label 形如 '<module> (instantiate)'")
+
+        # ---- raw-body 直通路径的协议合规 -------------------------------
+        # completion 是唯一走 MakeRawResult（手拼 jsonrpc/id/result 骨架）的响应，
+        # 所以专门用**字符串 id** 再打一次，确认这条路径上 id 的类型与值都正确，
+        # 且响应体仍是合法 JSON-RPC（jsonrpc 字段、result 结构）。
+        raw_response = client.request(
+            "textDocument/completion",
+            {"textDocument": {"uri": top_v.as_uri()},
+             "position": {"line": root_line + 2, "character": 0}},
+            timeout=60.0, request_id="completion-raw-id")
+        check(raw_response.get("jsonrpc") == "2.0",
+              f"raw 直通响应带 jsonrpc == \"2.0\"（实际 {raw_response.get('jsonrpc')!r}）")
+        check(raw_response.get("id") == "completion-raw-id",
+              f"raw 直通路径回显字符串 id（收到 {raw_response.get('id')!r}）")
+        raw_items = (raw_response.get("result") or {}).get("items")
+        check(isinstance(raw_items, list) and len(raw_items) > 0,
+              "raw 直通响应的 result.items 是非空数组")
+
+        # ---- 协议合规：字符串 id 必须原样回显 ---------------------------
+        # completion 走 raw-body 直通（MakeRawResult 手拼 {"jsonrpc","id","result"}），
+        # 这里用字符串 id 打一条普通请求，确认 id 的类型与值都正确回显、
+        # 且 jsonrpc 字段严格是 "2.0"。
+        string_id = "probe-string-id-1"
+        str_response = client.request("workspace/symbol", {"query": "pwm"},
+                                      timeout=60.0, request_id=string_id)
+        check(str_response.get("jsonrpc") == "2.0",
+              f"响应带 jsonrpc == \"2.0\"（实际 {str_response.get('jsonrpc')!r}）")
+        check(str_response.get("id") == string_id,
+              f"字符串 id 原样回显（发出 {string_id!r}，收到 {str_response.get('id')!r}）")
 
         response = client.request("workspace/symbol", {"query": "pwm"}, timeout=60.0)
         hits = response.get("result") or []
