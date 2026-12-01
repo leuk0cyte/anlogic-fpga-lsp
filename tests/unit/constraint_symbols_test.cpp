@@ -46,6 +46,17 @@ std::string CorpusPath(const std::string& relative) {
     return std::string(FPGA_LSP_SOURCE_DIR) + "/tests/gate-corpus/corpus_alpha/" + relative;
 }
 
+// 公开仓库按合规要求**不附带**工程语料（tests/gate-corpus/<corpus>/）。
+// 依赖语料内容的用例在缺语料时应当**跳过**而不是失败 —— 否则公开树的 ctest 永远红。
+// 私有 main 上有语料，这里恒为 true，行为不变。
+bool CorpusAvailable() {
+    static const bool available = [] {
+        std::error_code ec;
+        return std::filesystem::exists(std::filesystem::path(CorpusPath("src/top.v")), ec);
+    }();
+    return available;
+}
+
 std::string ReadCorpus(const std::string& relative) {
     // 二进制读：列号是**字节列**语义（.adc/.sdc 全是 ASCII，等价于 UTF-16 列），
     // 且绝不能让文本模式把 CRLF 归一化掉 —— Python 侧读时是 universal newlines，
@@ -89,6 +100,9 @@ void CollectBlackboxes(const Json& node, std::vector<std::string>* out) {
 // =============================================================================
 
 TEST(AdcSymbols, DocumentSymbolsMatchPythonProbe) {
+    if (!CorpusAvailable()) {
+        GTEST_SKIP() << "公开仓库不附带工程语料: " << CorpusPath("src/top.v");
+    }
     const std::string text = ReadCorpus("constrains/pin.adc");
     ASSERT_FALSE(text.empty()) << "语料缺失: " << CorpusPath("constrains/pin.adc");
 
@@ -145,6 +159,9 @@ TEST(AdcSymbols, CommentAndBlankLinesAreNotSymbols) {
 // =============================================================================
 
 TEST(AdcSymbols, HoverShowsDecodedAttributes) {
+    if (!CorpusAvailable()) {
+        GTEST_SKIP() << "公开仓库不附带工程语料: " << CorpusPath("src/top.v");
+    }
     const std::string text = ReadCorpus("constrains/pin.adc");
     ASSERT_FALSE(text.empty());
 
@@ -177,6 +194,9 @@ TEST(AdcSymbols, HoverAttributeOrderFollowsFirstAppearance) {
 // =============================================================================
 
 TEST(AdcSymbols, CompletionOnCommandKeyword) {
+    if (!CorpusAvailable()) {
+        GTEST_SKIP() << "公开仓库不附带工程语料: " << CorpusPath("src/top.v");
+    }
     const std::string text = ReadCorpus("constrains/pin.adc");
     ASSERT_FALSE(text.empty());
 
@@ -219,6 +239,9 @@ TEST(AdcSymbols, CompletionAttributeKeysAndIoStandards) {
 // =============================================================================
 
 TEST(SdcSymbols, DocumentSymbolsMatchPythonProbe) {
+    if (!CorpusAvailable()) {
+        GTEST_SKIP() << "公开仓库不附带工程语料: " << CorpusPath("src/top.v");
+    }
     const std::string text = ReadCorpus("constrains/top.sdc");
     ASSERT_FALSE(text.empty());
 
@@ -248,6 +271,9 @@ TEST(SdcSymbols, DocumentSymbolsMatchPythonProbe) {
 // =============================================================================
 
 TEST(SdcSymbols, HoverCommandUsesTdUsage) {
+    if (!CorpusAvailable()) {
+        GTEST_SKIP() << "公开仓库不附带工程语料: " << CorpusPath("src/top.v");
+    }
     const std::string text = ReadCorpus("constrains/top.sdc");
     ASSERT_FALSE(text.empty());
 
@@ -275,6 +301,9 @@ TEST(SdcSymbols, HoverCommandUsesTdUsage) {
 // =============================================================================
 
 TEST(SdcSymbols, CompletionOnCommandKeyword) {
+    if (!CorpusAvailable()) {
+        GTEST_SKIP() << "公开仓库不附带工程语料: " << CorpusPath("src/top.v");
+    }
     const std::string text = ReadCorpus("constrains/top.sdc");
     ASSERT_FALSE(text.empty());
 
@@ -291,6 +320,9 @@ TEST(SdcSymbols, CompletionOnCommandKeyword) {
 }
 
 TEST(SdcSymbols, CommandTableMatchesPythonData) {
+    if (!CorpusAvailable()) {
+        GTEST_SKIP() << "公开仓库不附带工程语料: " << CorpusPath("src/top.v");
+    }
     // Python `_complete_sdc` 的候选集大小 = td_commands.json 的命令数（864）
     EXPECT_EQ(sdc::CommandUsages().size(), 864u);
 
@@ -428,6 +460,9 @@ TEST(ModuleTree, IncludePrimitivesFalseHidesIpPrimitiveBlackboxes) {
 }
 
 TEST(ModuleTree, RealCorpusMatchesPythonNodeCount) {
+    if (!CorpusAvailable()) {
+        GTEST_SKIP() << "公开仓库不附带工程语料: " << CorpusPath("src/top.v");
+    }
     // Python 探针（PROBE.md §3.5）：完整 payload 递归计数 = 34 节点，其中 0 个 blackbox；
     // 修复前 C++ 是 36（多出 pll_gen 里的 EF2_LOGIC_BUFG / EF2_PHY_PLL 两个黑盒）。
     const fpgalsp::project::Project project =
@@ -512,7 +547,86 @@ void FindCompletionAnchor(const std::string& text, int* line, int* character) {
 
 }  // namespace
 
+// =============================================================================
+//  CompletionBody 直通路径的等价性
+// =============================================================================
+//  textDocument/completion 现在走"预序列化直通"：features::CompletionBody 直接拼出
+//  紧凑 JSON 文本，由 HandlerResult::OkRaw → WriteRawMessage 原样写帧，不再构造
+//  Json DOM（815 个 object 的构造/析构是这道 handler 的主要成本，实测 0.47 ms）。
+//
+//  这段代码的风险是"两条实现漂移"，所以用 Json 相等性把它们钉在一起：
+//  CompletionBody 的输出 parse 回来必须**完全等于** Completion 的结果。
+//  改任何一个都必须让它们继续相等。
+namespace {
+
+void ExpectBodyMatchesJson(const fpgalsp::hdl::HdlIndex& index, const std::string& path,
+                           const std::string& text, int line, int character) {
+    const Json expected = fpgalsp::server::features::Completion(index, path, text, line,
+                                                               character);
+    const std::string body = fpgalsp::server::features::CompletionBody(index, path, text,
+                                                                      line, character);
+    ASSERT_FALSE(body.empty());
+    const Json actual = Json::parse(body);  // 必须是合法 JSON
+    EXPECT_EQ(actual, expected) << "CompletionBody 与 Completion 输出不一致"
+                                << "（line=" << line << " char=" << character << "）";
+}
+
+}  // namespace
+
+TEST(FeaturesCompletionBody, MatchesJsonVariantAtCorpusAnchor) {
+    if (!CorpusAvailable()) {
+        GTEST_SKIP() << "公开仓库不附带工程语料: " << CorpusPath("src/top.v");
+    }
+    CorpusIndex corpus = LoadCorpusIndex();
+    const std::string text = ReadCorpus("src/top.v");
+    ASSERT_FALSE(text.empty());
+    int line = 0;
+    int character = 0;
+    FindCompletionAnchor(text, &line, &character);  // 非行首、空前缀 → 全量候选
+    ExpectBodyMatchesJson(corpus.build.index, CorpusPath("src/top.v"), text, line,
+                          character);
+}
+
+TEST(FeaturesCompletionBody, MatchesJsonVariantAtLineStart) {
+    if (!CorpusAvailable()) {
+        GTEST_SKIP() << "公开仓库不附带工程语料: " << CorpusPath("src/top.v");
+    }
+    // 行首（光标前只有空白）会追加实例化 snippet，是唯一需要动态生成的部分。
+    CorpusIndex corpus = LoadCorpusIndex();
+    const std::string text = ReadCorpus("src/top.v");
+    ASSERT_FALSE(text.empty());
+    ExpectBodyMatchesJson(corpus.build.index, CorpusPath("src/top.v"), text, 0, 0);
+}
+
+TEST(FeaturesCompletionBody, MatchesJsonVariantWithPrefix) {
+    if (!CorpusAvailable()) {
+        GTEST_SKIP() << "公开仓库不附带工程语料: " << CorpusPath("src/top.v");
+    }
+    // 带前缀时的过滤分支：模块/原语/关键字三条路径都要走一次。
+    CorpusIndex corpus = LoadCorpusIndex();
+    const std::string text = ReadCorpus("src/top.v");
+    ASSERT_FALSE(text.empty());
+    const std::string with_prefix = "    AD";
+    ExpectBodyMatchesJson(corpus.build.index, CorpusPath("src/top.v"), with_prefix, 0,
+                          static_cast<int>(with_prefix.size()));
+    const std::string lowercase = "    ad";
+    ExpectBodyMatchesJson(corpus.build.index, CorpusPath("src/top.v"), lowercase, 0,
+                          static_cast<int>(lowercase.size()));
+    const std::string keyword_prefix = "    al";
+    ExpectBodyMatchesJson(corpus.build.index, CorpusPath("src/top.v"), keyword_prefix, 0,
+                          static_cast<int>(keyword_prefix.size()));
+}
+
+TEST(FeaturesCompletionBody, MatchesJsonVariantOnEmptyText) {
+    CorpusIndex corpus = LoadCorpusIndex();
+    ExpectBodyMatchesJson(corpus.build.index, CorpusPath("src/top.v"), "", 0, 0);
+    ExpectBodyMatchesJson(corpus.build.index, CorpusPath("src/top.v"), "\n\n", 1, 0);
+}
+
 TEST(FeaturesCompletion, CorpusAnchorIs814ForLspAndMcp) {
+    if (!CorpusAvailable()) {
+        GTEST_SKIP() << "公开仓库不附带工程语料: " << CorpusPath("src/top.v");
+    }
     CorpusIndex corpus = LoadCorpusIndex();
     ASSERT_GT(corpus.build.index.ModuleCount(), 0u);
 

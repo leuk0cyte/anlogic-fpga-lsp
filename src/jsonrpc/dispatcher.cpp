@@ -125,6 +125,9 @@ bool Dispatcher::Dispatch(const Json& message) {
     if (result.is_error) {
         transport_.WriteMessage(
             MakeError(*id, result.error_code, result.error_message, result.error_data));
+    } else if (!result.raw_result_body.empty() && transport_.compact_json()) {
+        // 直通：result 已是紧凑 JSON 片段，直接拼帧写出（跳过 Json DOM）。
+        transport_.WriteRawMessage(MakeRawResult(*id, result.raw_result_body));
     } else {
         transport_.WriteMessage(MakeResult(*id, std::move(result.result)));
     }

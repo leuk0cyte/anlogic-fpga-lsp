@@ -49,6 +49,31 @@ build\bin\fpgalsp-native.exe --stdio --log build\server.log --verbose
    含裸换行，因此两种模式使用不同的 JSON 序列化密度。Windows 上还必须把
    stdin/stdout 切到二进制模式，否则 CRT 会把 `\r\n` 再翻译成 `\r\r\n`。
 
+## 序列化密度与 raw-body 直通
+
+两条线**都用紧凑 JSON**（`compact_json() == true`）。
+
+> 历史：LSP 曾用"Python 风格空格"（`", "` / `": "`），即先 `dump` 再整串扫一遍插空格。
+> Python 兼容放弃后已移除 —— 那第二遍扫描占 `Serialize` 的 48–52%（32.7 MB 报告
+> 实测 224–236 ms 里有 110–121 ms）。JSON 空白无语义，客户端都是 `JSON.parse`。
+
+`HandlerResult::raw_result_body` 提供一条**完全跳过 Json DOM** 的写路径：
+
+```
+handler 直接拼出紧凑 JSON 的 result 文本
+  → HandlerResult::OkRaw(body)
+  → Dispatcher/AsyncDispatcher 用 MakeRawResult(id, body) 拼帧
+  → Transport::WriteRawMessage(json) 直写（不再序列化）
+```
+
+目前只有 `textDocument/completion` 用它（`features::CompletionBody`）：那一步要返回
+800+ 条同构条目，构造 Json 数组本身（每个 object 3–5 次堆分配）就是全部成本 ——
+实测 **0.556 ms → 0.029 ms（−94.8%）**，字节数完全相同。
+
+**契约**：`CompletionBody` 与 `Completion`（Json 版，MCP 仍在用）的输出必须逐字段
+等价，由单测 `FeaturesCompletionBody.MatchesJsonVariant*` 用 Json 相等性钉住；
+改一个必须同步另一个。
+
 ## 日志纪律
 
 `stdout` 永远归协议独占。所有诊断信息走 `stderr` 或 `--log` 指定的文件；

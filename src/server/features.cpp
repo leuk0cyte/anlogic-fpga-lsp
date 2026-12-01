@@ -19,7 +19,9 @@
 #include <vector>
 
 #include "platform/path.h"
+#include "platform/text.h"
 #include "hdl/primitives.h"
+#include "jsonrpc/json_util.h"
 
 namespace fpgalsp::server::features {
 namespace {
@@ -385,6 +387,27 @@ struct StaticCandidates {
     Json keywords;
 };
 
+// 同一批常量的**预序列化**形态（给 CompletionBody 的直通路径用）。
+//
+//   items        每条候选的紧凑 JSON 文本（`{"label":"AND2","kind":3}`，不含分隔逗号）
+//   names_lower  与 items 同序的小写 label，用于前缀过滤
+//
+// 这样请求期只做"筛 + 拼接字符串"，完全不碰 Json DOM：815 个 object 的构造与析构
+// （每次 3–5 次堆分配）直接消失。
+struct StaticCandidateText {
+    std::vector<std::string> primitive_items;
+    std::vector<std::string> primitive_names_lower;
+    std::vector<std::string> keyword_items;
+    std::vector<std::string> keyword_names_lower;
+};
+
+std::string CandidateItemText(std::string_view label, int kind) {
+    Json item = Json::object();
+    item["label"] = label;
+    item["kind"] = kind;
+    return jsonrpc::Serialize(item, /*compact=*/true);
+}
+
 const StaticCandidates& StaticCandidateTables() {
     static const StaticCandidates tables = [] {
         StaticCandidates result;
@@ -421,33 +444,33 @@ const StaticCandidates& StaticCandidateTables() {
     return tables;
 }
 
-}  // namespace
-
-Json Completion(const HdlIndex& index, std::string_view path, std::string_view text, int line,
-                int character) {
-    Json items = Json::array();
-    // 812 项上限（21 模块 + 745 原语 + 48 关键字）：预留后不再反复 realloc 复制数组元素。
-    items.get_ref<Json::array_t&>().reserve(900);
-    const std::string path_string(path);
-
-    const std::string_view line_text = LineOf(text, line);
-    const std::string prefix = PrefixIdentifier(line_text, character);
-    const bool at_line_start =
-        OnlyWhitespaceBefore(line_text, character - static_cast<int>(prefix.size()));
-    // Phase 2 / B2：用户已经键入前缀时只回匹配项（814 → 几项），
-    // 前缀为空时保持 Phase 1 的全量候选（探针/旧客户端契约不变）。
-    const auto matches = [&prefix](std::string_view label) {
-        if (prefix.empty()) return true;
-        if (label.size() < prefix.size()) return false;
-        for (std::size_t i = 0; i < prefix.size(); ++i) {
-            if (std::tolower(static_cast<unsigned char>(label[i])) !=
-                std::tolower(static_cast<unsigned char>(prefix[i]))) {
-                return false;
-            }
+const StaticCandidateText& StaticCandidateTexts() {
+    static const StaticCandidateText tables = [] {
+        StaticCandidateText result;
+        const auto& primitives = hdl::DevicePrimitives();
+        result.primitive_items.reserve(primitives.size());
+        result.primitive_names_lower.reserve(primitives.size());
+        for (const std::string& primitive : primitives) {
+            result.primitive_items.push_back(CandidateItemText(primitive, 3));
+            result.primitive_names_lower.push_back(platform::LowerAscii(primitive));
         }
-        return true;
-    };
+        const auto& keywords = hdl::VerilogKeywords();
+        result.keyword_items.reserve(keywords.size());
+        result.keyword_names_lower.reserve(keywords.size());
+        for (const std::string& keyword : keywords) {
+            result.keyword_items.push_back(CandidateItemText(keyword, 14));
+            result.keyword_names_lower.push_back(platform::LowerAscii(keyword));
+        }
+        return result;
+    }();
+    return tables;
+}
 
+// 模块候选（+ 行首的实例化 snippet）—— 两种输出形态（Json / 预序列化）共用这一份
+// 生成逻辑，保证 Completion 与 CompletionBody 的结果逐字段一致。
+void AppendModuleCandidates(const HdlIndex& index, const std::string& path_string,
+                            std::string_view line_text, int character, bool at_line_start,
+                            const std::function<bool(std::string_view)>& matches, Json& items) {
     // Python: `for name in sorted(names)` —— 索引的 ModuleNames() 是**文件/插入顺序**，
     // 与 Python 的排序口径不同。这里排一次，保证「按 limit 截断」时 LSP 与 MCP
     // 截到的窗口一致（MCP 默认 limit=50，顺序不一致会让窗口内容漂移）。
@@ -478,8 +501,7 @@ Json Completion(const HdlIndex& index, std::string_view path, std::string_view t
         item["label"] = name;
         item["kind"] = 9;  // Module
         if (module != nullptr) {
-            item["detail"] =
-                "module (" + std::to_string(module->ports.size()) + " ports)";
+            item["detail"] = "module (" + std::to_string(module->ports.size()) + " ports)";
         }
         items.push_back(std::move(item));
 
@@ -494,6 +516,40 @@ Json Completion(const HdlIndex& index, std::string_view path, std::string_view t
         snippet["filterText"] = module->name;
         items.push_back(std::move(snippet));
     }
+}
+
+}  // namespace
+
+Json Completion(const HdlIndex& index, std::string_view path, std::string_view text, int line,
+                int character) {
+    Json items = Json::array();
+    // 812 项上限（21 模块 + 745 原语 + 48 关键字）：预留后不再反复 realloc 复制数组元素。
+    items.get_ref<Json::array_t&>().reserve(900);
+    const std::string path_string(path);
+
+    const std::string_view line_text = LineOf(text, line);
+    const std::string prefix = PrefixIdentifier(line_text, character);
+    const bool at_line_start =
+        OnlyWhitespaceBefore(line_text, character - static_cast<int>(prefix.size()));
+    // Phase 2 / B2：用户已经键入前缀时只回匹配项（814 → 几项），
+    // 前缀为空时保持 Phase 1 的全量候选（探针/旧客户端契约不变）。
+    const auto matches = [&prefix](std::string_view label) {
+        if (prefix.empty()) return true;
+        if (label.size() < prefix.size()) return false;
+        for (std::size_t i = 0; i < prefix.size(); ++i) {
+            if (std::tolower(static_cast<unsigned char>(label[i])) !=
+                std::tolower(static_cast<unsigned char>(prefix[i]))) {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    // Python: `for name in sorted(names)` —— 索引的 ModuleNames() 是**文件/插入顺序**，
+    // 与 Python 的排序口径不同。这里排一次，保证「按 limit 截断」时 LSP 与 MCP
+    // 截到的窗口一致（MCP 默认 limit=50，顺序不一致会让窗口内容漂移）。
+    AppendModuleCandidates(index, path_string, line_text, character, at_line_start, matches,
+                           items);
 
     Json result = Json::object();
     // ⚠ 恒为 false（2026-12-01）。
@@ -522,6 +578,62 @@ Json Completion(const HdlIndex& index, std::string_view path, std::string_view t
     }
     result["items"] = std::move(items);
     return result;
+}
+
+std::string CompletionBody(const HdlIndex& index, std::string_view path, std::string_view text,
+                           int line, int character) {
+    const std::string path_string(path);
+    const std::string_view line_text = LineOf(text, line);
+    const std::string prefix = PrefixIdentifier(line_text, character);
+    const bool at_line_start =
+        OnlyWhitespaceBefore(line_text, character - static_cast<int>(prefix.size()));
+    const std::string prefix_lower = platform::LowerAscii(prefix);
+
+    const auto matches = [&prefix](std::string_view label) {
+        if (prefix.empty()) return true;
+        if (label.size() < prefix.size()) return false;
+        for (std::size_t i = 0; i < prefix.size(); ++i) {
+            if (std::tolower(static_cast<unsigned char>(label[i])) !=
+                std::tolower(static_cast<unsigned char>(prefix[i]))) {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    // ---- 只有"模块候选 + 行首 snippet"需要动态生成（22 项级）----
+    Json module_items = Json::array();
+    AppendModuleCandidates(index, path_string, line_text, character, at_line_start, matches,
+                           module_items);
+    std::string modules_text = jsonrpc::Serialize(module_items, /*compact=*/true);
+
+    // ---- 组装：静态片段用字符串切片，绝不为 745+48 条常量造 Json 对象 ----
+    std::string out;
+    out.reserve(modules_text.size() + 33 * 1024);  // 常量片段约 31 KB
+    out += R"({"isIncomplete":false,"items":[)";
+    bool first = true;
+    if (modules_text.size() > 2) {  // 去掉外层 "[" "]"
+        out.append(modules_text, 1, modules_text.size() - 2);
+        first = false;
+    }
+
+    const StaticCandidateText& tables = StaticCandidateTexts();
+    const auto append_group = [&](const std::vector<std::string>& items,
+                                  const std::vector<std::string>& names_lower) {
+        const std::size_t count = std::min(items.size(), names_lower.size());
+        for (std::size_t i = 0; i < count; ++i) {
+            // 前缀为空 → 全量；否则按小写前缀过滤（与 matches 语义一致）
+            if (!prefix_lower.empty() && !names_lower[i].starts_with(prefix_lower)) continue;
+            if (!first) out += ',';
+            out += items[i];
+            first = false;
+        }
+    };
+    // 顺序必须与 Completion 一致：模块 → 器件原语 → 关键字
+    append_group(tables.primitive_items, tables.primitive_names_lower);
+    append_group(tables.keyword_items, tables.keyword_names_lower);
+    out += "]}";
+    return out;
 }
 
 // -----------------------------------------------------------------------------

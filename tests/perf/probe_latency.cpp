@@ -270,6 +270,41 @@ int main(int argc, char** argv) {
     }
     ledger.Print("one completion request (10 samples summed)");
 
+    // ---- 4. 线上真实路径：CompletionBody 直通 vs Json 版 --------------------
+    //
+    // LSP 的 textDocument/completion 现在走 HandlerResult::OkRaw +
+    // WriteRawMessage：features::CompletionBody 直接拼出紧凑 JSON 文本，
+    // 完全跳过 Json DOM。这一段量的是"两条路径的实际差距"。
+    {
+        const jsonrpc::Json json_value =
+            server::features::Completion(*snapshot, path, text0, body_line, 8);
+        const std::string json_body = jsonrpc::Serialize(json_value, true);
+        const std::string raw_body =
+            server::features::CompletionBody(*snapshot, path, text0, body_line, 8);
+        const std::size_t payload = json_body.size();
+        std::printf("\n%-28s %12s %12s\n", "completion path", "ms", "bytes");
+
+        auto st_json = perf::Bench("completion:json_path", cli.iters, [&] {
+            const jsonrpc::Json value =
+                server::features::Completion(*snapshot, path, text0, body_line, 8);
+            const std::string body = jsonrpc::Serialize(value, true);
+            if (body.empty()) std::printf("empty\n");
+        }, cli.warmup);
+        auto st_raw = perf::Bench("completion:raw_path", cli.iters, [&] {
+            const std::string body =
+                server::features::CompletionBody(*snapshot, path, text0, body_line, 8);
+            if (body.empty()) std::printf("empty\n");
+        }, cli.warmup);
+        std::printf("%-28s %12.3f %12zu\n", "json path (build+serialize)", st_json.P50(),
+                    payload);
+        std::printf("%-28s %12.3f %12zu\n", "raw path (CompletionBody)", st_raw.P50(),
+                    raw_body.size());
+        if (st_json.P50() > 0) {
+            std::printf("直通节省 ≈ %.3f ms（%.1f%%）\n", st_json.P50() - st_raw.P50(),
+                        100.0 * (st_json.P50() - st_raw.P50()) / st_json.P50());
+        }
+    }
+
     std::printf("\nworking_set=%.2f MB peak_working_set=%.2f MB\n",
                 perf::Mb(perf::CurrentWorkingSetBytes()),
                 perf::Mb(perf::PeakWorkingSetBytes()));

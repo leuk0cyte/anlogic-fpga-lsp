@@ -496,6 +496,20 @@ def main() -> int:
         items = completion.get("items") or []
         check(len(items) > 0, f"completion 返回候选（实际 {len(items)}）")
         check(any(item.get("kind") == 9 for item in items), "completion 含模块名候选 (kind 9)")
+
+        # 2026-12-01 的优化契约（raw-body 直通路径）：
+        #   * isIncomplete 恒 false —— 返回的是该前缀下的完备集合，客户端本地过滤
+        #   * 器件原语不再带重复 detail（745 条各 30 B，占整包 39.8%）
+        # 这两条同时也是"pre-serialized 直通"与 Json 版等价的**线上**证据：
+        # 若两条实现漂移，这里通常会先炸（单测 FeaturesCompletionBody 还有逐字段比对）。
+        check(completion.get("isIncomplete") is False,
+              f"completion.isIncomplete == false（实际 {completion.get('isIncomplete')!r}）")
+        primitives = [item for item in items if item.get("kind") == 3]
+        check(bool(primitives), f"completion 含器件原语候选 (kind 3)，实际 {len(primitives)}")
+        redundant = [item for item in primitives if "detail" in item]
+        check(not redundant,
+              f"器件原语不带冗余 detail（违例 {len(redundant)} 条）")
+
         snippets = [item for item in items if item.get("kind") == 15]
         check(bool(snippets), "行首 completion 含例化模板 snippet (kind 15)")
         if snippets:

@@ -82,6 +82,16 @@ public:
     // 写一条消息。写失败（BrokenPipe 等）时标记关闭并返回 false，**不抛异常**。
     virtual bool WriteMessage(const Json& message) = 0;
 
+    // 直接写一帧**已序列化好**的 JSON（跳过 Json DOM）。
+    //
+    // 用途：给 HandlerResult::raw_result_body 提供零解析写路径。像 completion 这种
+    // 一次要返回 800+ 同构条目的响应，构造 Json 数组本身就是全部成本（每个 object
+    // 3~5 次堆分配），而最终产物只是一个字符串 —— 调用方直接拼文本、这里直接写帧。
+    //
+    // 前提：json 必须是**完整的一整条消息**（含 jsonrpc/id/result），且是当前帧模式
+    // 需要的格式（紧凑/非紧凑由调用方保证，见 compact_json()）。
+    virtual bool WriteRawMessage(std::string_view json) = 0;
+
     // 传输是否已关闭（写失败或显式关闭后为 true）。
     virtual bool closed() const = 0;
     virtual void Close() = 0;
@@ -193,9 +203,24 @@ public:
     }
 
     bool WriteMessage(const Json& message) override {
-        std::string body = Serialize(message, Framer::kCompactJson);
-        // MCP 的 body 里绝对不能有换行（json.dump 的紧凑形式已保证，
-        // 但字符串值里如果含 U+000A 会以 \n 转义形式出现，是安全的）。
+        return WriteBodyUnderLock(Serialize(message, Framer::kCompactJson));
+    }
+
+    bool WriteRawMessage(std::string_view json) override {
+        // 内容已由调用方序列化（紧凑），这里只做帧封装 + 写盘。
+        // MCP 的 body 里绝对不能有换行（紧凑 JSON 保证：字符串内的 U+000A 会转义）。
+        return WriteBodyUnderLock(json);
+    }
+
+    bool closed() const override { return closed_.load(); }
+    void Close() override { closed_ = true; }
+    bool compact_json() const override { return Framer::kCompactJson; }
+    int parse_errors() const override { return parse_errors_.load(); }
+    int write_errors() const override { return write_errors_.load(); }
+
+private:
+    // WriteMessage / WriteRawMessage 的公共尾部：持写锁 → 判关闭 → 写帧 → flush。
+    bool WriteBodyUnderLock(std::string_view body) {
         std::scoped_lock lock(write_mutex_);
         if (closed_) return false;
         try {
@@ -219,13 +244,6 @@ public:
         }
     }
 
-    bool closed() const override { return closed_.load(); }
-    void Close() override { closed_ = true; }
-    bool compact_json() const override { return Framer::kCompactJson; }
-    int parse_errors() const override { return parse_errors_.load(); }
-    int write_errors() const override { return write_errors_.load(); }
-
-private:
     std::istream& in_;
     std::ostream& out_;
     std::mutex write_mutex_;

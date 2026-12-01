@@ -196,6 +196,18 @@ Json MakeResult(const MessageId& id, Json result) {
     return out;
 }
 
+std::string MakeRawResult(const MessageId& id, std::string_view raw_result_body) {
+    // 骨架固定，只拼字符串：不构造任何 Json 对象。
+    std::string out;
+    out.reserve(raw_result_body.size() + 64);
+    out += R"({"jsonrpc":"2.0","id":)";
+    out += Serialize(id.ToJson(), /*compact=*/true);
+    out += R"(,"result":)";
+    out += raw_result_body;
+    out += '}';
+    return out;
+}
+
 Json MakeError(std::string_view id_json, int code, std::string_view message, Json data) {
     Json out = Json::object();
     out["jsonrpc"] = "2.0";

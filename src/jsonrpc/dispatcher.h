@@ -1,7 +1,7 @@
 // =============================================================================
 //  src/jsonrpc/dispatcher.h —— 方法名 -> handler 注册表 + 同步 dispatch
 // =============================================================================
-//  对应参考实现：%PYREF%\fpgalsp\lsp.py :: Server._dispatch
+//  对应参考实现：Y:\fpga-lsp\fpgalsp\lsp.py :: Server._dispatch
 //
 //  关键契约：
 //   * handler 抛异常 **不能** 杀死进程：捕获后转成 -32603 响应并记日志。
@@ -31,9 +31,22 @@ struct HandlerResult {
     std::string error_message;
     Json error_data;
 
+    // 已经是序列化好的紧凑 JSON result 片段（非空时**优先于** result 使用）。
+    //
+    // 用于跳过大体积的同构响应再走一遍 Json DOM：调用方（如 completion）
+    // 直接拼出 result 的文本，由传输层 WriteRawMessage 原样写帧。
+    // 语义等价性由调用方保证（见 features::CompletionBody 与它的对照单测）。
+    std::string raw_result_body;
+
     static HandlerResult Ok(Json value = Json()) {
         HandlerResult r;
         r.result = std::move(value);
+        return r;
+    }
+    // 用预序列化的 result 片段构造成功响应（跳过 Json DOM）。
+    static HandlerResult OkRaw(std::string raw_body) {
+        HandlerResult r;
+        r.raw_result_body = std::move(raw_body);
         return r;
     }
     static HandlerResult Error(int code, std::string message, Json data = Json()) {

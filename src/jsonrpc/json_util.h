@@ -64,6 +64,14 @@ std::optional<MessageId> GetMessageId(const Json& message);
 
 // 成功响应
 Json MakeResult(const MessageId& id, Json result);
+
+// 成功响应，但 result 已经是**序列化好的紧凑 JSON 片段**（跳过 Json DOM）。
+//
+// 用于 HandlerResult::raw_result_body 的直通写路径：调用方负责 body 的合法性，
+// 这里只拼 `{"jsonrpc":"2.0","id":<id>,"result":<body>}`。
+// **前提**：传输层用紧凑格式（compact_json() == true），否则拼出来的帧与
+// 其它响应的空白风格不一致（不违规，但没必要混用）。
+std::string MakeRawResult(const MessageId& id, std::string_view raw_result_body);
 // 错误响应
 Json MakeError(std::string_view id_json, int code, std::string_view message, Json data = Json());
 // 用 MessageId 构造错误响应

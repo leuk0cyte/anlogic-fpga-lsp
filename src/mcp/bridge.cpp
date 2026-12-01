@@ -1,7 +1,7 @@
 // =============================================================================
 //  src/mcp/bridge.cpp —— MCP 工具实现
 // =============================================================================
-//  逐条移植 %PYREF%\fpgalsp\mcp_bridge.py 的对应方法（注释里标了 Python 方法名）。
+//  逐条移植 Y:\fpga-lsp\fpgalsp\mcp_bridge.py 的对应方法（注释里标了 Python 方法名）。
 //  未移植的模块一律显式占位（见 bridge.h 的分阶段说明）。
 // =============================================================================
 
@@ -779,6 +779,7 @@ class NullTransport final : public jsonrpc::TransportBaseCommon {
 public:
     ReadResult ReadMessage() override { return ReadResult{.status=ReadStatus::EndOfStream, .message=Json()}; }
     bool WriteMessage(const Json& /*message*/) override { return true; }
+    bool WriteRawMessage(std::string_view /*json*/) override { return true; }
     bool closed() const override { return false; }
     void Close() override {}
     bool compact_json() const override { return true; }
@@ -2479,7 +2480,7 @@ Json Bridge::ProjectReports(const Json& arguments) {
     //
     // 第七轮（P3-A 实测）：这里原来硬编码 kAll —— `section=artifacts` 只要 747 B 输出，
     // 却要付 **19.89 ms / 240 KB 读 / 69 ops**（8 个 section 的读操作完全一样）；
-    // CorpusBeta 上 `all` 冷 73.95 ms / 1.01 MB。现在把**明确的分节**映射成 mask：
+    // CorpusBeta-H 上 `all` 冷 73.95 ms / 1.01 MB。现在把**明确的分节**映射成 mask：
     //   * 结果头部总会带 files / runs（SummarizeReports 无条件读），所以这两段一起取；
     //   * "summary"/"all"/未知名字保持 kAll —— summary 需要 qor/timing/area/flow 四段
     //     的摘要，收窄会改变输出形状（宁可慢也不能少字段）。

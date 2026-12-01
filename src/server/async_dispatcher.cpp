@@ -263,6 +263,9 @@ void AsyncDispatcher::WriteResult(const Task& task, const jsonrpc::HandlerResult
     if (result.is_error) {
         transport_.WriteMessage(jsonrpc::MakeError(task.id, result.error_code,
                                                     result.error_message, result.error_data));
+    } else if (!result.raw_result_body.empty() && transport_.compact_json()) {
+        // 直通：result 已是紧凑 JSON 片段（见 features::CompletionBody）。
+        transport_.WriteRawMessage(jsonrpc::MakeRawResult(task.id, result.raw_result_body));
     } else {
         transport_.WriteMessage(jsonrpc::MakeResult(task.id, result.result));
     }

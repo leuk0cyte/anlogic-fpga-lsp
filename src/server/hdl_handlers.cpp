@@ -296,7 +296,24 @@ HandlerResult LspServer::HandleCompletion(const Json& params) {
     int line = 0;
     int character = 0;
     ReadPosition(params, &line, &character);
-    return HandlerResult::Ok(FeatureCompletion(platform::uri_to_path(uri), line, character));
+    const std::string path = platform::uri_to_path(uri);
+
+    // .adc / .sdc 是约束文档（B10），补全结构完全不同 → 仍走 Json 路径。
+    if (IsConstraintDocument(path)) {
+        return HandlerResult::Ok(FeatureCompletion(path, line, character));
+    }
+
+    // 普通 HDL：走**预序列化直通**（跳过 Json DOM + 跳过序列化）。
+    // 这是 completion 的主要成本所在：800+ 条同构条目的 Json 构造约 0.47 ms，
+    // 而拼好的紧凑文本只有一次 memcpy 量级。
+    const std::shared_ptr<const std::string> text = LoadTextShared(path);
+    const std::string_view view =
+        text != nullptr ? std::string_view(*text) : std::string_view();
+    const std::shared_ptr<const project::Project> project = ProjectForPathShared(path);
+    if (project == nullptr) return HandlerResult::Ok(Json::object());
+    const auto index = IndexForProject(*project);
+    if (!index) return HandlerResult::Ok(Json::object());
+    return HandlerResult::OkRaw(features::CompletionBody(*index, path, view, line, character));
 }
 
 }  // namespace fpgalsp::server
