@@ -490,3 +490,22 @@ if(FPGA_LSP_ENABLE_TIDY_GATE AND EXISTS "${CMAKE_SOURCE_DIR}/tools/audit/clang_t
         message(STATUS "clang-tidy 门禁: 已注册 docs_clang_tidy（ctest -L tidy）")
     endif()
 endif()
+
+# -----------------------------------------------------------------------------
+#  公开仓库：parity 门禁需要的输入不在仓库里，标记为 Not Run（而不是失败）
+# -----------------------------------------------------------------------------
+#  parity.reports     -> tests/fixtures/reports/（真实 TD 报告，含厂商版权头，已移除）
+#  parity.constraints -> tests/gate-corpus/corpus_alpha/（自备工程语料，已移除）
+#
+#  ⚠ 这条守卫曾经在同步 main 的 tests/CMakeLists.txt 时被覆盖，导致公开树的
+#    `ctest` 出现 2 个 FileNotFoundError 失败。改这里时请勿删。
+if(TEST parity.reports AND NOT EXISTS
+        "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/reports/eg4_gate.qor")
+    set_tests_properties(parity.reports PROPERTIES DISABLED TRUE)
+    message(STATUS "parity.reports: 缺 tests/fixtures/reports 夹具 —— 标记为跳过")
+endif()
+if(TEST parity.constraints AND NOT EXISTS
+        "${CMAKE_CURRENT_SOURCE_DIR}/gate-corpus/corpus_alpha")
+    set_tests_properties(parity.constraints PROPERTIES DISABLED TRUE)
+    message(STATUS "parity.constraints: 缺 tests/gate-corpus/corpus_alpha 语料 —— 标记为跳过")
+endif()
