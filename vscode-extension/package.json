@@ -2,7 +2,7 @@
     "name": "fpga-lsp-anlogic",
     "displayName": "Anlogic FPGA LSP (TangDynasty)",
     "description": "Language support and IDE views for Anlogic TD FPGA projects: ADC pin constraints, SDC, project .al, Verilog index, TD-backed diagnostics, module hierarchy, syn/phy flow control and QoR/timing/area reports.",
-    "version": "0.36.3",
+    "version": "0.36.4",
     "publisher": "leuk0cyte",
     "license": "AGPL-3.0-or-later",
     "engines": {
@@ -544,7 +544,7 @@
             },
             {
                 "command": "fpgaLsp.showProbePanel",
-                "title": "FPGA: ChipWatcher (signals, trigger, capture)",
+                "title": "ChipWatcher (signals, trigger, capture)",
                 "category": "FPGA",
                 "icon": "$(circuit-board)"
             },
