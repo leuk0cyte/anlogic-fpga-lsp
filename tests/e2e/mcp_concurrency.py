@@ -113,14 +113,17 @@ def start_server(exe: str, root: str, port: int, env_extra: dict | None = None):
 
 
 def start_ready_server(exe: str, root: str, env_extra: dict | None = None):
-    """启动 → 等端口 → **真实握手确认是我们的服务端**；端口被抢就换端口重试（最多 5 次）。"""
+    """启动 → 等端口 → **真实握手确认是我们的服务端**；端口被抢就换端口重试（最多 5 次）。
+
+    返回 (proc, port, log_path)。log_path 供失败时打印尾部，便于定位偶发红。
+    """
     last_error = None
     for _ in range(5):
         port = free_port()
         proc = None
         try:
-            proc, _log = start_server(exe, root, port, env_extra)
-            return proc, port
+            proc, log = start_server(exe, root, port, env_extra)
+            return proc, port, log
         except SystemExit as exc:
             last_error = exc
         finally:
@@ -128,6 +131,24 @@ def start_ready_server(exe: str, root: str, env_extra: dict | None = None):
             if proc is not None and proc.poll() is not None:
                 stop_server(proc)
     raise SystemExit("FAIL: 连续 5 次无法启动 MCP 监听（最后一次：%s）" % last_error)
+
+
+def dump_log_tail(log_path, lines: int = 25) -> None:
+    """失败时把服务端日志尾部打出来。
+
+    为什么需要它：这个用例的断言带时序（"第二个客户端不被阻塞"、"超限连接收到
+    -32002"），偶发红时如果只有一句 FAIL，根本分不清是产品回归还是环境抖动
+    （端口被抢 / 机器忙）。lsp_smoke 早就有这个习惯，这里补齐。
+    """
+    try:
+        text = Path(log_path).read_text(encoding="utf-8", errors="replace")
+    except OSError as exc:
+        print("--- server log 不可读（%s）: %s ---" % (log_path, exc))
+        return
+    tail = text.splitlines()[-lines:]
+    print("--- server log (tail %d) %s ---" % (len(tail), log_path))
+    for line in tail:
+        print(line)
 
 
 def stop_server(proc: subprocess.Popen) -> None:
@@ -152,7 +173,7 @@ def initialize(client: Client, ident: int) -> None:
 
 
 def scenario_parallel(exe: str, root: str) -> None:
-    proc, port = start_ready_server(exe, root)
+    proc, port, log = start_ready_server(exe, root)
     try:
         holder = Client(port)
         initialize(holder, 1)
@@ -168,6 +189,7 @@ def scenario_parallel(exe: str, root: str) -> None:
         elapsed = time.time() - started
         check(pong.get("result") == {}, "第二个客户端能拿到 ping 响应")
         check(elapsed < 2.0, "第二个客户端不被卡住的连接阻塞（%.3fs < 2s）" % elapsed)
+        print("  .. 第二个客户端 ping 用时 %.3fs" % elapsed)
 
         # 补完半行，A 也应当继续被服务（同一个线程把缓冲区读完）
         holder.send_raw('ms":{}}\n')
@@ -176,12 +198,15 @@ def scenario_parallel(exe: str, root: str) -> None:
 
         other.close()
         holder.close()
+    except SystemExit:
+        dump_log_tail(log)
+        raise
     finally:
         stop_server(proc)
 
 
 def scenario_limit(exe: str, root: str) -> None:
-    proc, port = start_ready_server(exe, root, {"FPGALSP_MCP_CLIENTS": "1"})
+    proc, port, log = start_ready_server(exe, root, {"FPGALSP_MCP_CLIENTS": "1"})
     try:
         first = Client(port)
         initialize(first, 1)
@@ -207,6 +232,9 @@ def scenario_limit(exe: str, root: str) -> None:
             )
         second.close()
         first.close()
+    except SystemExit:
+        dump_log_tail(log)
+        raise
     finally:
         stop_server(proc)
 
@@ -216,7 +244,7 @@ def main() -> int:
     parser.add_argument("--server", required=True, help="fpgalsp-native.exe 路径")
     parser.add_argument(
         "--root",
-        default=str(Path(__file__).resolve().parents[1] / "gate-corpus" / "corpus_alpha"),
+        default=str(Path(__file__).resolve().parents[1] / "gate-corpus" / "mb252_unit"),
         help="工程根（默认用只读门禁语料）",
     )
     args = parser.parse_args()

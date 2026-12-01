@@ -232,6 +232,27 @@ ctest -L parity --output-on-failure
 `RESOURCE_LOCK` 只在**单个 ctest 进程内**生效；`main` 与 `release` 两棵树的
 `td.*` 同时跑会互相抢 TD 进程与 `td_commands_prompt.exe` 计数，产生假失败。
 
+### 7.9 `e2e.mcp_concurrency` 偶发红（已知 flaky，非产品缺陷）
+
+**现象**：全量 `ctest` 偶尔 `e2e.mcp_concurrency` 失败，单独重跑就过。
+本机统计：单独连跑 10 次全过；全量套件里约 4 次中遇到 1 次。
+
+**根因**：这条用例的断言天然带时序，且端口是"先 `free_port()` 再 bind"，
+中间可能被别的进程抢走。用例本身已有多层防御：
+
+* `start_ready_server` 端口被抢 → 换端口重试 **5 次**
+* `main` 整个场景重试 **3 次**
+* 时序断言的阈值留了余量（`elapsed < 2.0`，实测通常 `0.000s`）
+
+**处置**：
+1. 先单独重跑确认：`ctest -R e2e.mcp_concurrency --output-on-failure`；
+2. 失败时用例现在会打印**服务端日志尾部**（`--- server log (tail N) ... ---`），
+   看是端口抢占、握手超时，还是真的 `-32002` 语义变了；
+3. 只有在**单独重跑也稳定失败**时，才当产品回归处理。
+
+> 不要用"把阈值调大"来消灭这个红：`elapsed < 2s` 是这条用例的核心语义
+> （旧实现会永久阻塞），放宽到看不出差别就等于删掉了断言。
+
 ## 8. 清理
 
 ```powershell
