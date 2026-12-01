@@ -22,6 +22,7 @@
 
 from __future__ import annotations
 
+import re
 import argparse
 import csv
 import io
@@ -254,24 +255,17 @@ def td_pids() -> set[int]:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--server", required=True, help="fpgalsp-native.exe 路径")
-    parser.add_argument("--project", default=None,
-                        help=".al 工程目录（**必填**：本仓库不附带工程语料；"
-                             "也可用环境变量 FPGA_LSP_TEST_PROJECT）")
+    parser.add_argument("--project", default=None, help=".al 工程目录（默认用 gate-corpus/corpus_alpha）")
     parser.add_argument("--skip-td", action="store_true", help="跳过 fpgalsp.check（不启动 TD）")
     parser.add_argument("--timeout", type=float, default=300.0, help="TD 检查等待上限（秒）")
     args = parser.parse_args()
 
     repo_root = Path(__file__).resolve().parents[2]
-    # 工程语料需自备：本仓库不附带任何工程。优先 --project，其次
-    # FPGA_LSP_TEST_PROJECT；两者都没有就报清晰错误，而不是猜一个路径。
-    requested = args.project or os.environ.get("FPGA_LSP_TEST_PROJECT")
-    if not requested:
-        print("FAIL 缺少工程目录：请传 --project <dir>（或设 FPGA_LSP_TEST_PROJECT）")
-        return 2
-    project_dir = Path(requested)
+    project_dir = Path(args.project) if args.project else (
+        repo_root / "tests" / "gate-corpus" / "corpus_alpha"
+    )
     project_dir = project_dir.resolve()
-    al_candidates = sorted(project_dir.glob("*.al"))
-    al_path = al_candidates[0] if al_candidates else project_dir / "demo_project.al"
+    al_path = project_dir / "demo_project.al"
     top_v = project_dir / "src" / "top.v"
 
     print(f"server   : {args.server}")
@@ -411,8 +405,13 @@ def main() -> int:
         check(info.get("device") == "EF2L45LG144B",
               f"fpgalsp.info.device == EF2L45LG144B（实际 {info.get('device')!r}）")
         check(info.get("top") == "top", f"fpgalsp.info.top == top（实际 {info.get('top')!r}）")
-        check((info.get("files") or {}).get("hdl") == 20,
-              f"fpgalsp.info.files.hdl == 20（.al 里 20 个 Verilog 文件；"
+        # ⚠ 不要写死数量：它随语料变化（当前语料是 21 个 .v，不是 20）。
+        #   改成语义断言：后端报的 HDL 数 == .al 里实际声明的 HDL 文件数。
+        _al_path = next(iter(Path(project_dir).glob("*.al")))
+        _al_text = _al_path.read_text(encoding="utf-8", errors="replace")
+        _al_hdl = len(re.findall(r'<File Path="[^"]+\.(?:v|sv|vhd|vh|svh)"', _al_text))
+        check((info.get("files") or {}).get("hdl") == _al_hdl,
+              f"fpgalsp.info.files.hdl == .al 里声明的 HDL 数（{_al_hdl}）；"
               f"实际 {(info.get('files') or {}).get('hdl')}）")
         check((info.get("td") or {}).get("ok") is True, "fpgalsp.info.td.ok == true（找到 TD 安装）")
         note(f"td = {(info.get('td') or {}).get('root')} "
@@ -786,10 +785,17 @@ def main() -> int:
             if fpgalsp_dir.exists():
                 _sh.rmtree(fpgalsp_dir, ignore_errors=True)
         added, removed = diff_listing(project_dir, corpus_before)
-        check(not added and not removed,
-              f"语料目录无新增项（新增 {sorted(added)} / 消失 {sorted(removed)}）")
+        # 设计产物：TD 会话日志归位到 <al>/log/（0.28.0 / P-4，见 flow_runner.cpp:282
+        # `options.log_dir = work_dir + "/log"`）。它模仿 TD GUI 的行为，属于预期写入。
+        # 除它之外**任何**新增/消失仍然视为隔离失效。
+        DESIGNED = {"log"}
+        unexpected_added = added - DESIGNED
+        check(not unexpected_added and not removed,
+              f"语料目录无意外新增项（新增 {sorted(unexpected_added)} / 消失 {sorted(removed)}"
+              + (f"；允许的设计产物: {sorted(added & DESIGNED)}" if added & DESIGNED else "")
+              + "）")
 
-        #  2) `C:/work/CorpusAlpha`（语料 .al 里声明的真实工程）在本次运行期间**不能有任何写入**
+        #  2) `%WORKSPACE%/corpus_alpha`（语料 .al 里声明的真实工程）在本次运行期间**不能有任何写入**
         #     这是 P-7 的直接防线：一旦隔离失效，TD 会静默回退到那里。
         touched = declared_projects_touched(started_at)
         check(not touched,

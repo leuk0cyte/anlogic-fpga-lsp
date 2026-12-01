@@ -504,8 +504,12 @@ if(TEST parity.reports AND NOT EXISTS
     set_tests_properties(parity.reports PROPERTIES DISABLED TRUE)
     message(STATUS "parity.reports: 缺 tests/fixtures/reports 夹具 —— 标记为跳过")
 endif()
-if(TEST parity.constraints AND NOT EXISTS
-        "${CMAKE_CURRENT_SOURCE_DIR}/gate-corpus/corpus_alpha")
+#  ⚠ 不要写死语料目录名：私有 main 与公开 release 用的名字不同
+#    （main 是真实工程目录名，release 是去标识化后的占位名）。
+#    这里按"是否真的存在某份语料的 pin.adc"判断，两个分支都成立，也不暴露内部名。
+file(GLOB _parity_corpus_adc
+     "${CMAKE_CURRENT_SOURCE_DIR}/gate-corpus/*/constrains/pin.adc")
+if(TEST parity.constraints AND NOT _parity_corpus_adc)
     set_tests_properties(parity.constraints PROPERTIES DISABLED TRUE)
-    message(STATUS "parity.constraints: 缺 tests/gate-corpus/corpus_alpha 语料 —— 标记为跳过")
+    message(STATUS "parity.constraints: 缺 gate-corpus/<语料>/constrains/pin.adc —— 标记为跳过")
 endif()

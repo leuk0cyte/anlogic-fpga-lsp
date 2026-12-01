@@ -332,7 +332,18 @@ int main(int argc, char** argv) {
             std::make_unique<fpgalsp::server::AsyncDispatcher>(dispatcher, *transport, 4);
         if (options.mcp_port > 0) {
             std::error_code ec;
-            const std::string root = std::filesystem::current_path(ec).string();
+            // MCP 的工作区根：与 `--mcp` 模式（下面的 bridge_options.root）同优先级。
+            //
+            // ⚠ 原来这里直接用 current_path() —— 那是**进程 cwd**，不是工程目录。
+            //   端点文件 mcp-endpoint-<port>.json 的 `root` 字段就来自这里，
+            //   扩展靠它判断"这个 MCP 端点属于哪个工程"；写成 cwd 会让判断出错，
+            //   MCP 工具解析相对路径也会错。
+            std::string root = options.root;
+            if (root.empty() && !options.project.empty()) {
+                // .al 所在目录就是工程根（与 --mcp 模式一致）
+                root = std::filesystem::path(options.project).parent_path().string();
+            }
+            if (root.empty()) root = std::filesystem::current_path(ec).string();
             std::string mcp_error;
             mcp_tcp_host = std::make_unique<fpgalsp::app::McpTcpHost>();
             if (mcp_tcp_host->Start(static_cast<unsigned short>(options.mcp_port),

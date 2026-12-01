@@ -24,6 +24,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from project_isolation import make_writable_tempdir
 
 CHECKS: list[str] = []
 
@@ -101,17 +102,14 @@ def main() -> int:
     parser.add_argument("--server", required=True)
     parser.add_argument(
         "--root",
-        default=None,
-        help="工程根目录（**必填**：本仓库不附带工程语料；也可用环境变量 FPGA_LSP_TEST_PROJECT）",
+        default=str(Path(__file__).resolve().parents[1] / "gate-corpus" / "corpus_alpha"),
     )
     args = parser.parse_args()
-    requested = args.root or os.environ.get("FPGA_LSP_TEST_PROJECT")
-    if not requested:
-        print("FAIL 缺少工程目录：请传 --root <dir>（或设 FPGA_LSP_TEST_PROJECT）")
-        return 2
-    root = str(Path(requested).resolve())
+    root = str(Path(args.root).resolve())
     exe = str(Path(args.server).resolve())
-    state_dir = Path(tempfile.mkdtemp(prefix="fpgalsp-mcp-auth-"))
+    # ⚠ 不用 mkdtemp：受限令牌下它的 DACL 会让子进程写不进去（见
+    #   project_isolation.make_writable_tempdir 的说明）。
+    state_dir = make_writable_tempdir("fpgalsp-mcp-auth-")
     port = None
     log = state_dir / "server.log"
 

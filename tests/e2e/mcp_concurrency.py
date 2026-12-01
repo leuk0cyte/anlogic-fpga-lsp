@@ -26,6 +26,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from project_isolation import make_writable_tempdir
 
 CHECKS: list[str] = []
 
@@ -91,7 +92,8 @@ def start_server(exe: str, root: str, port: int, env_extra: dict | None = None):
     env = dict(os.environ)
     if env_extra:
         env.update(env_extra)
-    log = Path(tempfile.mkdtemp(prefix="fpgalsp-mcp-conc-")) / "server.log"
+    # 同上：用可被写目录（mkdtemp 的 DACL 在受限令牌下会挡住子进程）
+    log = make_writable_tempdir("fpgalsp-mcp-conc-") / "server.log"
     proc = subprocess.Popen(
         [exe, "--stdio", "--root", root, "--mcp-port", str(port), "--log", str(log)],
         stdin=subprocess.PIPE,
@@ -214,15 +216,11 @@ def main() -> int:
     parser.add_argument("--server", required=True, help="fpgalsp-native.exe 路径")
     parser.add_argument(
         "--root",
-        default=None,
-        help="工程根目录（**必填**：本仓库不附带工程语料；也可用环境变量 FPGA_LSP_TEST_PROJECT）",
+        default=str(Path(__file__).resolve().parents[1] / "gate-corpus" / "corpus_alpha"),
+        help="工程根（默认用只读门禁语料）",
     )
     args = parser.parse_args()
-    requested = args.root or os.environ.get("FPGA_LSP_TEST_PROJECT")
-    if not requested:
-        print("FAIL 缺少工程目录：请传 --root <dir>（或设 FPGA_LSP_TEST_PROJECT）")
-        return 2
-    root = str(Path(requested).resolve())
+    root = str(Path(args.root).resolve())
     exe = str(Path(args.server).resolve())
 
     # 全量 ctest 并行时，端口可能在 free_port() 与 bind 之间被别的进程抢走
