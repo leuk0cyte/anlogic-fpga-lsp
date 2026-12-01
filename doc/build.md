@@ -75,6 +75,60 @@ cmd /c '"C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Buil
 > IPO 设为 OFF（等于 Verible 从未进过 LTO 图）。完整实验记录见
 > [doc/audit/2026-11-19/static/LTCG.md](audit/2026-11-19/static/LTCG.md)。
 
+## 产物体积：实测结论与可用的旋钮
+
+> 结论先讲：**在保持全功能、不改运行期行为的前提下，可压缩空间很小**。
+> 下面每个数字都是本机实测，不是估算。
+
+### 体积构成（2026-12-01，符号级归因，来自 `/MAP`）
+
+`fpgalsp-native.exe` 6.84 MB（`.text` 5.22 MB + `.rdata` 1.56 MB + 其余 0.06 MB），
+按子系统拆分：
+
+| 子系统 | 字节 | 占比 | 能否砍 |
+| --- | --- | --- | --- |
+| 自有代码（`src/`） | 2,648 KB | 51.9% | 不能，全是功能本体 |
+| Verible（parser 表 / formatter / 60 条 lint 规则） | 1,161 KB | 22.8% | 不能，LSP 格式化与 lint 依赖 |
+| 其它 / CRT | 487 KB | 9.5% | 静态 CRT 的代价 |
+| **simdutf** | 394 KB | 7.7% | **不能**：`is_valid_utf8` 在**每次读文件**的热路径上 |
+| re2 / abseil / spdlog | 412 KB | 8.1% | 已是最小 |
+
+VSIX 侧：exe 占压缩后体积的 **89%**（2.94 / 3.32 MB）；`node_modules` 原始 2.27 MB
+但 `.vscodeignore` 已排除 `.ts/.map/.md`，包内只剩 0.21 MB，**没有可清理的垃圾文件**。
+
+### 已验证的旋钮
+
+| 旋钮 | 实测效果 | 说明 |
+| --- | --- | --- |
+| `SPDLOG_USE_STD_FORMAT=ON` | **−67 KB** | 用 C++23 `std::format` 替掉 bundled `{fmt}`；日志不是热路径，零性能影响 |
+| 去掉 `std::regex` | **−52 KB** | MSVC 的 `<regex>` 引擎整个不进产物；同时消除栈溢出风险 |
+| `/OPT:REF` + `/OPT:ICF` | 0 | Release 本来就开；显式写住是**防回归** |
+| `/Gy` | 0 | `/GL`（LTO）做全程序分析时已覆盖，无需 COMDAT 粒度 |
+| 裁掉 simdutf 的 convert 内核 | 0 | 运行期 ISA dispatch 表引用所有内核，链接器丢不掉；还会损失大文本 SIMD |
+| 裁掉 simdutf | −394 KB，**但** | 读文件校验回退标量，366 KB 报告多 ~0.2–0.4 ms → 违反"不影响性能" |
+| 裁 Verible formatter / lint 规则 | 大，**但** | `textDocument/formatting` 与 lint 功能本体 |
+
+合计已落地：**7,173,120 → 7,054,336 B（−118,784 B / −116 KB / −1.66%）**，
+`--version` 启动耗时不变（15–17 ms），`ctest` 71/71。
+
+### 为什么不用 UPX
+
+`upx --best --lzma` 能把 6.84 MB 压到 **1.91 MB（−72%）**，VSIX 可降到约 1.9 MB。
+**代价：每次启动 17 ms → 185 ms（+168 ms）** —— 解压开销，且 LSP 服务器每次
+VS Code 激活 / 重启 / 每个 workspace 都要付一次。已明确否决。
+
+### 怎么做体积分析（可复现）
+
+```powershell
+cmake --preset windows-msvc-release -DFPGA_LSP_LINK_MAP=ON
+cmake --build --preset windows-msvc-release --target fpgalsp-native
+# 产物：build/bin/fpgalsp-native.map（约 22 MB）
+```
+
+再按「同段内相邻符号 RVA 差 = 前一个符号字节数」聚合到 `.obj`/库，就能看出是谁占的。
+只看段大小（`dumpbin /headers`）会误判——本次就是靠符号级归因才排除掉"Verible 可压缩"的猜测。
+
+
 ## 并行度：192 线程用在了哪里（2026-11-20 实测）
 
 本机是 **2×AMD EPYC 7K62（96 物理核 / 192 逻辑核 / 512 GB）**，Windows 把它们分进多个

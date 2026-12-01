@@ -8,12 +8,12 @@
 #include <cctype>
 #include <cstddef>
 #include <filesystem>
-#include <regex>
 #include <set>
 #include <string>
 #include <vector>
 
 #include <nlohmann/json.hpp>
+#include <re2/re2.h>
 
 #include "td/td_output.h"
 #include "td/tcl_quote.h"
@@ -204,8 +204,12 @@ std::vector<std::vector<std::string>> ParsePipeTable(const std::vector<std::stri
     // 对应 Python:
     //   ^[A-Z]{2,6}-\d{3,5}\s*:   -> 首单元取冒号后的部分
     //   ^[A-Z]{2,6}-\d{3,5}$      -> 整个首单元丢掉
-    static const std::regex kPrefixColon(R"(^([A-Z]{2,6}\-\d{3,5})\s*:)");
-    static const std::regex kPrefixOnly(R"(^[A-Z]{2,6}\-\d{3,5}$)");
+    //
+    // ⚠ 用 RE2 而不是 std::regex：项目约定"正则一律 re2"（std::regex 在 MSVC 上慢，
+    //   且回溯递归容易爆栈，见 adc.cpp / td_output.h）。原先这里漏改成 std::regex，
+    //   既违反约定，又把 MSVC 的 <regex> 引擎整个拖进产物（实测约 52 KB）。
+    static const re2::RE2 kPrefixColon(R"(^([A-Z]{2,6}\-\d{3,5})\s*:)");
+    static const re2::RE2 kPrefixOnly(R"(^[A-Z]{2,6}\-\d{3,5}$)");
 
     std::vector<std::vector<std::string>> rows;
     for (const auto& raw : lines) {
@@ -219,12 +223,11 @@ std::vector<std::vector<std::string>> ParsePipeTable(const std::vector<std::stri
         for (auto& c : Split(line, '|')) cells.push_back(Strip(c));
         if (cells.empty()) continue;
 
-        std::smatch m;
-        if (std::regex_search(cells[0], m, kPrefixColon) && m.position(0) == 0) {
-            // 去掉 "RUN-1001 :" 前缀
+        if (re2::RE2::PartialMatch(cells[0], kPrefixColon)) {
+            // 去掉 "RUN-1001 :" 前缀（与原实现一致：取第一个 ':' 之后的部分）
             const std::size_t colon = cells[0].find(':');
             cells[0] = Strip(cells[0].substr(colon + 1));
-        } else if (std::regex_match(cells[0], kPrefixOnly)) {
+        } else if (re2::RE2::FullMatch(cells[0], kPrefixOnly)) {
             cells.erase(cells.begin());
         }
 

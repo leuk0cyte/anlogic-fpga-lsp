@@ -141,6 +141,10 @@ set(SPDLOG_BUILD_TESTS_HO OFF CACHE BOOL "" FORCE)
 set(SPDLOG_BUILD_BENCH OFF CACHE BOOL "" FORCE)
 set(SPDLOG_FMT_EXTERNAL OFF CACHE BOOL "" FORCE)
 set(SPDLOG_FMT_EXTERNAL_HO OFF CACHE BOOL "" FORCE)
+# 用 C++23 的 std::format 作为 spdlog 的格式化后端，不把 bundled {fmt} 编进产物。
+# 收益：体积（bundled_fmtlib_format.cpp 约 47 KB + spdlog.cpp 里的 fmt 适配）。
+# 风险：日志不是热路径，且本项目其余地方已经在用 std::format，行为一致。
+set(SPDLOG_USE_STD_FORMAT ON CACHE BOOL "" FORCE)
 set(SPDLOG_INSTALL OFF CACHE BOOL "" FORCE)
 set(SPDLOG_MASTER_PROJECT OFF CACHE BOOL "" FORCE)
 add_subdirectory("${FPGA_LSP_THIRDPARTY_DIR}/spdlog"
