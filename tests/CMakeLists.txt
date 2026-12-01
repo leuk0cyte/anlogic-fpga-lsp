@@ -50,9 +50,7 @@ if(BUILD_TESTING AND _gate_cst_dump AND _gate_official
     else()
         add_test(
             NAME gate_cst_dump_token_consistency
-            COMMAND "${CMAKE_COMMAND}" -E env
-                    "PYTHONIOENCODING=utf-8" "PYTHONUTF8=1"
-                    "${Python3_EXECUTABLE}"
+            COMMAND "${Python3_EXECUTABLE}"
                     "${CMAKE_CURRENT_SOURCE_DIR}/compare_cst.py"
                     --cst-dump "${_gate_cst_dump}"
                     --official "${_gate_official}"
@@ -71,9 +69,7 @@ if(BUILD_TESTING AND _gate_cst_dump AND _gate_official
         if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/gate-corpus/error-cases")
             add_test(
                 NAME gate_cst_dump_error_recovery
-                COMMAND "${CMAKE_COMMAND}" -E env
-                    "PYTHONIOENCODING=utf-8" "PYTHONUTF8=1"
-                    "${Python3_EXECUTABLE}"
+                COMMAND "${Python3_EXECUTABLE}"
                         "${CMAKE_CURRENT_SOURCE_DIR}/compare_cst.py"
                         --cst-dump "${_gate_cst_dump}"
                         --official "${_gate_official}"
@@ -105,9 +101,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/compare_mcp_schema.py")
     else()
         add_test(
             NAME mcp_schema_consistency
-            COMMAND "${CMAKE_COMMAND}" -E env
-                    "PYTHONIOENCODING=utf-8" "PYTHONUTF8=1"
-                    "${Python3_EXECUTABLE}"
+            COMMAND "${Python3_EXECUTABLE}"
                     "${CMAKE_CURRENT_SOURCE_DIR}/compare_mcp_schema.py"
                     --exe "$<TARGET_FILE:fpgalsp-native>"
         )
@@ -155,9 +149,7 @@ if(FPGA_LSP_VERIBLE_ENABLED AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/check_genera
         if(EXISTS "${_genp}/verilog-final.tab.cc")
             add_test(
                 NAME generator_patch_integrity
-                COMMAND "${CMAKE_COMMAND}" -E env
-                    "PYTHONIOENCODING=utf-8" "PYTHONUTF8=1"
-                    "${Python3_EXECUTABLE}"
+                COMMAND "${Python3_EXECUTABLE}"
                         "${CMAKE_CURRENT_SOURCE_DIR}/check_generated_parser.py"
                         --generated      "${_genp}/verilog-final.tab.cc"
                         --raw-cc         "${_genp}/verilog.tab.cc"
@@ -196,9 +188,7 @@ if(BUILD_TESTING AND _lint_dump AND _official_lint
     if(Python3_Interpreter_FOUND)
         add_test(
             NAME lintgate_rules_file
-            COMMAND "${CMAKE_COMMAND}" -E env
-                    "PYTHONIOENCODING=utf-8" "PYTHONUTF8=1"
-                    "${Python3_EXECUTABLE}"
+            COMMAND "${Python3_EXECUTABLE}"
                     "${CMAKE_CURRENT_SOURCE_DIR}/compare_lint.py"
                     --lint-dump "${_lint_dump}"
                     --official "${_official_lint}"
@@ -210,9 +200,7 @@ if(BUILD_TESTING AND _lint_dump AND _official_lint
 
         add_test(
             NAME lintgate_corpus
-            COMMAND "${CMAKE_COMMAND}" -E env
-                    "PYTHONIOENCODING=utf-8" "PYTHONUTF8=1"
-                    "${Python3_EXECUTABLE}"
+            COMMAND "${Python3_EXECUTABLE}"
                     "${CMAKE_CURRENT_SOURCE_DIR}/compare_lint.py"
                     --lint-dump "${_lint_dump}"
                     --official "${_official_lint}"
@@ -228,9 +216,7 @@ if(BUILD_TESTING AND _lint_dump AND _official_lint
         if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/compare_lint_single_rule.py")
             add_test(
                 NAME lintgate_single_rule
-                COMMAND "${CMAKE_COMMAND}" -E env
-                    "PYTHONIOENCODING=utf-8" "PYTHONUTF8=1"
-                    "${Python3_EXECUTABLE}"
+                COMMAND "${Python3_EXECUTABLE}"
                         "${CMAKE_CURRENT_SOURCE_DIR}/compare_lint_single_rule.py"
                         --lint-dump "${_lint_dump}"
                         --official "${_official_lint}"
@@ -274,9 +260,7 @@ if(BUILD_TESTING AND _format_dump AND _official_format
     if(Python3_Interpreter_FOUND)
         add_test(
             NAME formatgate_corpus
-            COMMAND "${CMAKE_COMMAND}" -E env
-                    "PYTHONIOENCODING=utf-8" "PYTHONUTF8=1"
-                    "${Python3_EXECUTABLE}"
+            COMMAND "${Python3_EXECUTABLE}"
                     "${CMAKE_CURRENT_SOURCE_DIR}/compare_format.py"
                     --ours "${_format_dump}"
                     --official "${_official_format}"
@@ -287,9 +271,7 @@ if(BUILD_TESTING AND _format_dump AND _official_format
 
         add_test(
             NAME formatgate_selftest
-            COMMAND "${CMAKE_COMMAND}" -E env
-                    "PYTHONIOENCODING=utf-8" "PYTHONUTF8=1"
-                    "${Python3_EXECUTABLE}"
+            COMMAND "${Python3_EXECUTABLE}"
                     "${CMAKE_CURRENT_SOURCE_DIR}/compare_format.py"
                     --ours "${_format_dump}"
                     --official "${_official_format}"
@@ -328,9 +310,7 @@ if(BUILD_TESTING AND _format_dump AND _official_format
     if(Python3_Interpreter_FOUND)
         add_test(
             NAME formatgate_range
-            COMMAND "${CMAKE_COMMAND}" -E env
-                    "PYTHONIOENCODING=utf-8" "PYTHONUTF8=1"
-                    "${Python3_EXECUTABLE}"
+            COMMAND "${Python3_EXECUTABLE}"
                     "${CMAKE_CURRENT_SOURCE_DIR}/compare_format_range.py"
                     --ours "${_format_dump}"
                     --official "${_official_format}"
@@ -341,9 +321,7 @@ if(BUILD_TESTING AND _format_dump AND _official_format
 
         add_test(
             NAME formatgate_range_selftest
-            COMMAND "${CMAKE_COMMAND}" -E env
-                    "PYTHONIOENCODING=utf-8" "PYTHONUTF8=1"
-                    "${Python3_EXECUTABLE}"
+            COMMAND "${Python3_EXECUTABLE}"
                     "${CMAKE_CURRENT_SOURCE_DIR}/compare_format_range.py"
                     --ours "${_format_dump}"
                     --official "${_official_format}"
@@ -368,9 +346,7 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/check_versions.py")
     if(Python3_Interpreter_FOUND)
         add_test(
             NAME docs_version_consistency
-            COMMAND "${CMAKE_COMMAND}" -E env
-                    "PYTHONIOENCODING=utf-8" "PYTHONUTF8=1"
-                    "${Python3_EXECUTABLE}"
+            COMMAND "${Python3_EXECUTABLE}"
                     "${CMAKE_CURRENT_SOURCE_DIR}/check_versions.py"
                     --root "${CMAKE_CURRENT_SOURCE_DIR}/.."
         )
@@ -391,9 +367,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/audit/check_project_state_paths.py")
     if(Python3_Interpreter_FOUND)
         add_test(
             NAME docs_no_project_state
-            COMMAND "${CMAKE_COMMAND}" -E env
-                    "PYTHONIOENCODING=utf-8" "PYTHONUTF8=1"
-                    "${Python3_EXECUTABLE}"
+            COMMAND "${Python3_EXECUTABLE}"
                     "${CMAKE_SOURCE_DIR}/tools/audit/check_project_state_paths.py"
                     --root "${CMAKE_SOURCE_DIR}"
         )
@@ -410,7 +384,14 @@ endif()
 #  逐字段对比脚本，但**从未注册进 CTest** —— 只有"人记得跑"的时候才会跑。
 #  现在补上：compare_reports.py 直接比；compare_constraints.py 需要先由
 #  unit_adc/unit_sdc 导出 JSON，所以走 run_constraints_parity.py 包装。
-if(EXISTS "Y:/fpga-lsp/fpgalsp/reports.py")
+# 参考实现的位置：优先 FPGA_LSP_PYTHON_ROOT，其次历史默认值（作者本机）。
+# ⚠ 不要写死绝对路径 —— 换机器/公开仓库时会让整条门禁静默消失。
+if(DEFINED ENV{FPGA_LSP_PYTHON_ROOT})
+    set(_fpga_lsp_pyroot "$ENV{FPGA_LSP_PYTHON_ROOT}")
+else()
+    set(_fpga_lsp_pyroot "Y:/fpga-lsp")
+endif()
+if(EXISTS "${_fpga_lsp_pyroot}/fpgalsp/reports.py")
     find_package(Python3 COMPONENTS Interpreter QUIET)
     if(Python3_Interpreter_FOUND)
         add_test(
@@ -425,9 +406,7 @@ if(EXISTS "Y:/fpga-lsp/fpgalsp/reports.py")
 
         add_test(
             NAME parity.constraints
-            COMMAND "${CMAKE_COMMAND}" -E env
-                    "PYTHONIOENCODING=utf-8" "PYTHONUTF8=1"
-                    "${Python3_EXECUTABLE}"
+            COMMAND "${Python3_EXECUTABLE}"
                     "${CMAKE_CURRENT_SOURCE_DIR}/run_constraints_parity.py"
                     --bin-dir "${CMAKE_BINARY_DIR}/bin"
         )
@@ -437,7 +416,7 @@ if(EXISTS "Y:/fpga-lsp/fpgalsp/reports.py")
         message(STATUS "对等门禁: 已注册 parity.reports / parity.constraints")
     endif()
 else()
-    message(STATUS "对等门禁: 跳过注册（未找到 Python 参考实现 Y:/fpga-lsp）")
+    message(STATUS "对等门禁: 跳过注册（未找到 Python 参考实现: ${_fpga_lsp_pyroot}）—— 设 FPGA_LSP_PYTHON_ROOT 可启用")
 endif()
 
 # =============================================================================
@@ -450,9 +429,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/audit/check_raw_file_writes.py")
     if(Python3_Interpreter_FOUND)
         add_test(
             NAME docs_no_raw_writes
-            COMMAND "${CMAKE_COMMAND}" -E env
-                    "PYTHONIOENCODING=utf-8" "PYTHONUTF8=1"
-                    "${Python3_EXECUTABLE}"
+            COMMAND "${Python3_EXECUTABLE}"
                     "${CMAKE_SOURCE_DIR}/tools/audit/check_raw_file_writes.py"
                     --root "${CMAKE_SOURCE_DIR}"
         )
@@ -498,9 +475,7 @@ if(FPGA_LSP_ENABLE_TIDY_GATE AND EXISTS "${CMAKE_SOURCE_DIR}/tools/audit/clang_t
         # `_bootstrap_vcvars_if_needed`）。
         add_test(
             NAME docs_clang_tidy
-            COMMAND "${CMAKE_COMMAND}" -E env
-                    "PYTHONIOENCODING=utf-8" "PYTHONUTF8=1"
-                    "${Python3_EXECUTABLE}"
+            COMMAND "${Python3_EXECUTABLE}"
                     "${CMAKE_SOURCE_DIR}/tools/audit/clang_tidy_gate.py"
                     --root "${CMAKE_SOURCE_DIR}"
                     --jobs 8
@@ -514,30 +489,4 @@ if(FPGA_LSP_ENABLE_TIDY_GATE AND EXISTS "${CMAKE_SOURCE_DIR}/tools/audit/clang_t
         )
         message(STATUS "clang-tidy 门禁: 已注册 docs_clang_tidy（ctest -L tidy）")
     endif()
-endif()
-
-# -----------------------------------------------------------------------------
-#  release 分支：parity.* 需要**参考实现**（%PYREF%）与**自备工程语料**，公开仓库里都没有。
-#  未设置环境变量时标记为 Not Run（ctest 显示 Not Run，而不是失败）。
-# -----------------------------------------------------------------------------
-if(NOT DEFINED ENV{FPGA_LSP_PYTHON_ROOT} OR NOT DEFINED ENV{FPGA_LSP_TEST_PROJECT})
-    foreach(_parity IN ITEMS parity.reports parity.constraints)
-        if(TEST ${_parity})
-            set_tests_properties(${_parity} PROPERTIES DISABLED TRUE)
-        endif()
-    endforeach()
-    message(STATUS "tests: parity.* 需要参考实现 + 自备语料 —— 标记为跳过")
-endif()
-
-# -----------------------------------------------------------------------------
-#  公开仓库（release 分支）不含 Python 参考实现，这两个门禁无法运行 -> 标记 Not Run。
-#  设置 FPGA_LSP_PYTHON_ROOT 指向参考实现后会自动启用。
-# -----------------------------------------------------------------------------
-if(NOT DEFINED ENV{FPGA_LSP_PYTHON_ROOT})
-    foreach(_refgate IN ITEMS mcp_schema_consistency generator_patch_integrity)
-        if(TEST ${_refgate})
-            set_tests_properties(${_refgate} PROPERTIES DISABLED TRUE)
-        endif()
-    endforeach()
-    message(STATUS "tests: 参考实现门禁需要 FPGA_LSP_PYTHON_ROOT —— 标记为跳过")
 endif()

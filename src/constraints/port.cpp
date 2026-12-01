@@ -31,6 +31,32 @@ Port Port::Bus(std::string name, int msb, int lsb, int line, int character) {
     return port;
 }
 
+void PortBitRange(const Port& port, int* low, int* high) {
+    // 与 PortBits 的分支一一对应，只是不构造 vector。
+    if (port.width.has_value() && *port.width > 1) {
+        const int lo = (port.msb.has_value() && port.lsb.has_value())
+                            ? std::min(*port.msb, *port.lsb)
+                            : 0;
+        const int clamped = std::min(*port.width, kMaxPortBits);
+        *low = lo;
+        *high = lo + clamped - 1;
+        return;
+    }
+    if (port.width.has_value() && *port.width == 1) {
+        *low = 1;
+        *high = 0;  // 空
+        return;
+    }
+    if (port.msb.has_value() && port.lsb.has_value() && *port.msb != *port.lsb) {
+        const int lo = std::min(*port.msb, *port.lsb);
+        const int hi = std::max(*port.msb, *port.lsb);
+        *low = lo;
+        *high = (hi - lo + 1 > kMaxPortBits) ? lo + kMaxPortBits - 1 : hi;
+        return;
+    }
+    *low = 1;
+    *high = 0;  // 空
+}
 std::vector<int> PortBits(const Port& port) {
     const auto make_range = [](int low, int width) {
         std::vector<int> bits;

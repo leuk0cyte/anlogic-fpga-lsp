@@ -64,6 +64,13 @@ inline constexpr int kMaxPortBits = 65536;
 // 端口的全部 bit 下标（升序）；标量端口返回空 vector。
 std::vector<int> PortBits(const Port& port);
 
+// 与 PortBits 等价的闭区间表示：low <= bit <= high 即在端口位域内。
+// PortBits 为空的情形（标量 / 无位宽信息）用 high < low 表达。
+//
+// 为什么要它：ValidPortPattern 只需判断某一位是否属于该端口，用 PortBits
+// 会按位宽构造整个 vector（上限 65536 项），而这条路径在每次 .sdc didChange 上。
+void PortBitRange(const Port& port, int* low, int* high);
+
 // name -> 端口。重名时**第一个**胜出（复现 Python `_port_index`）。
 // 用 unordered_map 是因为调用方只做查找；需要保持端口声明顺序的地方一律
 // 直接遍历原始 vector（诊断排序依赖这个顺序）。

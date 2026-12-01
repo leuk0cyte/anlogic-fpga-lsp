@@ -1,7 +1,7 @@
 // =============================================================================
 //  src/constraints/sdc.cpp
 // =============================================================================
-//  逐条移植 %PYREF%\fpgalsp\sdc.py。
+//  逐条移植 Y:\fpga-lsp\fpgalsp\sdc.py。
 //
 //  结构对应关系（改代码前先看对应的 Python 函数）：
 //    LogicalLines()  <- _logical_lines()     反斜杠续行
@@ -842,9 +842,14 @@ std::optional<bool> ValidPortPattern(std::string_view pattern, const PortLookup&
         const Port* port = it->second;
         if (spec == "*" || spec.empty()) return true;
 
-        const std::vector<int> bits = PortBits(*port);
-        const auto contains = [&bits](int bit) {
-            return std::ranges::find(bits, bit) != bits.end();
+        // PortBits 返回的是连续闭区间，所以"某一位是否属于端口"就是边界判断。
+        // 这里不再构造 vector（上限 65536 项）—— 本函数在每次 .sdc didChange 上都跑。
+        int bit_low = 0;
+        int bit_high = -1;
+        PortBitRange(*port, &bit_low, &bit_high);
+        const bool has_bits = bit_high >= bit_low;
+        const auto contains = [bit_low, bit_high](int bit) {
+            return bit >= bit_low && bit <= bit_high;
         };
 
         {
@@ -856,7 +861,7 @@ std::optional<bool> ValidPortPattern(std::string_view pattern, const PortLookup&
                 const int b = DigitsToInt({second.data(), second.size()});
                 const int low = std::min(a, b);
                 const int high = std::max(a, b);
-                if (bits.empty()) return false;
+                if (!has_bits) return false;
                 for (int bit = low; bit <= high; ++bit) {
                     if (!contains(bit)) return false;
                 }

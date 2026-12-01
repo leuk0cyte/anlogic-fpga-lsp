@@ -250,7 +250,12 @@ TEST(TdBuildDeviceInfo, AppliesAllFourTables) {
     const std::string clk = ReadFixture("qp_clk.txt");
     const std::string lvds = ReadFixture("qp_lvds.txt");
     const std::string cfg = ReadFixture("qp_cfg.txt");
-    if (fio.empty()) GTEST_SKIP() << "fixture missing";
+    // ⚠ 这四个夹具**全都要**：BuildDeviceInfo 会读四张表。
+    //   原来只判 fio，clk 缺失时会拿空 clk 跑出错误计数（pins 数对不上）。
+    if (fio.empty()) GTEST_SKIP() << "fixture missing: qp_fio.txt";
+    if (clk.empty()) GTEST_SKIP() << "fixture missing: qp_clk.txt";
+    if (lvds.empty()) GTEST_SKIP() << "fixture missing: qp_lvds.txt";
+    if (cfg.empty()) GTEST_SKIP() << "fixture missing: qp_cfg.txt";
 
     const auto info = BuildDeviceInfo(fio, clk, lvds, cfg);
     EXPECT_EQ(info.pins.size(), 115u);
