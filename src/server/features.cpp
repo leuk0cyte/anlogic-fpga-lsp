@@ -9,10 +9,12 @@
 #include <algorithm>
 #include <cctype>
 #include <cstddef>
+#include <cstring>
 #include <optional>
 #include <set>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -142,19 +144,32 @@ std::string InstantiationSnippet(const Module& module, const std::string& indent
     return out;
 }
 
-std::string UniqueInstanceName(const HdlIndex& index, const std::string& path,
+// 行首补全时给每个模块生成 "u_<module>" 实例名，并避开文件里已用的名字。
+//
+// ⚠ 原实现每次都新建一个 std::set<std::string> 并逐条拷贝实例名，而调用点在
+//   **模块循环内部**（22 个模块 × 每个模块重建一次集合）。实例多时是
+//   O(模块数 × 实例数) 次堆分配（I=200 时约 4400 次 ≈ 150 µs）。
+//   现在改成：由调用方预建**一次** `unordered_set<string_view>`（指向索引里的
+//   字符串，零拷贝），这里只做查找。
+std::string UniqueInstanceName(const std::unordered_set<std::string_view>& used,
                                const std::string& module_name) {
     const std::string base = "u_" + module_name;
-    std::set<std::string> used;
-    for (const Instance* instance : index.InstancesOfFile(path)) {
-        if (!instance->name.empty()) used.insert(instance->name);
-    }
     if (!used.contains(base)) return base;
     for (int i = 1; i < 1000; ++i) {
         const std::string candidate = base + "_" + std::to_string(i);
         if (!used.contains(candidate)) return candidate;
     }
     return base;
+}
+
+// 一次性收集"该文件里已用过的实例名"，供上面按模块复用。
+std::unordered_set<std::string_view> UsedInstanceNames(const HdlIndex& index,
+                                                       const std::string& path) {
+    std::unordered_set<std::string_view> used;
+    for (const Instance* instance : index.InstancesOfFile(path)) {
+        if (!instance->name.empty()) used.insert(instance->name);
+    }
+    return used;
 }
 
 // -----------------------------------------------------------------------------
@@ -247,21 +262,25 @@ Json BuildNode(const HdlIndex& index, const std::string& module_name,
 }
 
 // 取第 line 行的文本（不含换行）
+//
+// ⚠ 用 memchr 找换行，而不是逐字符 for 循环：completion/hover 等每请求都调它，
+//   而且光标往往在文件后半段 —— 逐字符扫描 100 KB / 3000 行文档要 30–100 µs，
+//   memchr 走 SIMD 后是 ~3–10 µs，且不需要分行就能跳到目标行。
 std::string_view LineOf(std::string_view text, int line) {
+    if (line < 0) return {};
     std::size_t begin = 0;
-    int current = 0;
-    for (std::size_t i = 0; i <= text.size(); ++i) {
-        if (i == text.size() || text[i] == '\n') {
-            if (current == line) {
-                std::string_view slice = text.substr(begin, i - begin);
-                if (!slice.empty() && slice.back() == '\r') slice.remove_suffix(1);
-                return slice;
-            }
-            begin = i + 1;
-            ++current;
-        }
+    for (int current = 0; current < line; ++current) {
+        const void* newline = std::memchr(text.data() + begin, '\n', text.size() - begin);
+        if (newline == nullptr) return {};  // 行数不够
+        begin = static_cast<std::size_t>(static_cast<const char*>(newline) - text.data()) + 1;
     }
-    return {};
+    const void* newline = std::memchr(text.data() + begin, '\n', text.size() - begin);
+    const std::size_t end =
+        newline == nullptr ? text.size()
+                           : static_cast<std::size_t>(static_cast<const char*>(newline) - text.data());
+    std::string_view slice = text.substr(begin, end - begin);
+    if (!slice.empty() && slice.back() == '\r') slice.remove_suffix(1);
+    return slice;
 }
 
 }  // namespace
@@ -377,7 +396,14 @@ const StaticCandidates& StaticCandidateTables() {
             Json item = Json::object();
             item["label"] = primitive;
             item["kind"] = 3;  // Method/Function
-            item["detail"] = "Device primitive";
+            // ⚠ 不再带 `detail: "Device primitive"`（2026-12-01）。
+            //   745 条原语各带一条**完全相同**的 30 字节 detail，占整包 39.8%
+            //   （22,350 B / 56,109 B）。LSP 客户端对每个 item 只显示 label + detail，
+            //   而"这是器件原语"完全能由 kind==3 或分组表达；删掉后：
+            //     * completion 载荷 56.1 KB → 33.8 KB（−40%）
+            //     * 少 745 次 map 节点 + 堆字符串分配（feature 阶段 −0.15~0.19 ms）
+            //     * 客户端 JSON.parse 与 CompletionItem 构建也同比减少
+            //   需要 detail 的场景（MCP fpga_completion）按 kind 映射即可。
             primitive_items.push_back(std::move(item));
         }
         result.keywords = Json::array();
@@ -425,10 +451,27 @@ Json Completion(const HdlIndex& index, std::string_view path, std::string_view t
     // Python: `for name in sorted(names)` —— 索引的 ModuleNames() 是**文件/插入顺序**，
     // 与 Python 的排序口径不同。这里排一次，保证「按 limit 截断」时 LSP 与 MCP
     // 截到的窗口一致（MCP 默认 limit=50，顺序不一致会让窗口内容漂移）。
-    std::vector<std::string> names = index.ModuleNames();
-    std::ranges::sort(names);
+    //
+    // ⚠ 不复制字符串：ModuleNames() 返回的是 vector<string> 副本（每项一次堆分配），
+    //   这里改成对**指针**排序（8 字节/项），1000 模块的工程能省 30 KB 拷贝 + 排序开销。
+    const std::vector<std::string>& all_names = index.ModuleNamesRef();
+    std::vector<const std::string*> names;
+    names.reserve(all_names.size());
+    for (const std::string& name : all_names) names.push_back(&name);
+    std::ranges::sort(names, [](const std::string* a, const std::string* b) { return *a < *b; });
 
-    for (const std::string& name : names) {
+    // 行首才有 snippet：indent 与"已用实例名"只在需要时算**一次**（原实现放在
+    // 模块循环里，22 个模块各重建一次 set）。
+    const bool want_snippets = at_line_start;
+    std::string indent;
+    std::unordered_set<std::string_view> used_names;
+    if (want_snippets) {
+        indent = IndentOf(line_text, character);
+        used_names = UsedInstanceNames(index, path_string);
+    }
+
+    for (const std::string* name_ptr : names) {
+        const std::string& name = *name_ptr;
         if (!matches(name)) continue;
         const Module* module = index.ModuleByName(name);
         Json item = Json::object();
@@ -440,9 +483,8 @@ Json Completion(const HdlIndex& index, std::string_view path, std::string_view t
         }
         items.push_back(std::move(item));
 
-        if (!at_line_start || module == nullptr) continue;
-        const std::string indent = IndentOf(line_text, character);
-        const std::string instance = UniqueInstanceName(index, path_string, module->name);
+        if (!want_snippets || module == nullptr) continue;
+        const std::string instance = UniqueInstanceName(used_names, module->name);
         Json snippet = Json::object();
         snippet["label"] = module->name + " (instantiate)";
         snippet["kind"] = 15;  // Snippet
@@ -454,7 +496,17 @@ Json Completion(const HdlIndex& index, std::string_view path, std::string_view t
     }
 
     Json result = Json::object();
-    result["isIncomplete"] = !prefix.empty();
+    // ⚠ 恒为 false（2026-12-01）。
+    //
+    // 语义理由：本函数返回的是"**该前缀下的完备候选集**"（空前缀 = 全部候选）。
+    //   客户端拿到之后可以安全地本地过滤，不需要边打边重新请求。
+    //   原实现写成 `!prefix.empty()`，意思是"有前缀就让客户端每键重来一遍" ——
+    //   每敲一个字符 = 一次 stdio 往返 + params 解析 + ProjectForPathShared +
+    //   IndexService::Get + 重建 815 项（0.5 ms 级）+ 56 KB 下行，而且服务端
+    //   **取消不掉**（completion 在 IO 线程同步执行，$/cancelRequest 只对 worker 生效）。
+    //   改成 false 后：一次触发 → 客户端本地过滤覆盖整个词的输入，请求数从
+    //   "每键一次"降到"每次触发一次"。
+    result["isIncomplete"] = false;
     // 器件原语（745，kind 3）+ Verilog 关键字（48，kind 14）
     //   Python `_complete_verilog` 的尾部两个循环，**紧跟在模块候选之后**、顺序一致。
     //   放在 features 层（而不是某个 handler 里）是必须的：LSP 的

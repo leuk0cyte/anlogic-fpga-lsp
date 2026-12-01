@@ -517,14 +517,22 @@ std::vector<std::string> NormaliseSignals(const std::vector<std::string>& signal
         if (!seen.insert(signal).second) continue;
         out.push_back(signal);
     }
+    // 排序：按 base 字典序，同 base 按位号数值升序。
+    //
+    // ⚠ 比较器会被调用 O(n log n) 次（64 条 ≈ 300 次），所以这里**不能**每次
+    //   比较都构造 std::string：原实现 `const std::string base_a = a.substr(...)`
+    //   在每次比较里做 4 次堆分配（≈1200 次）。改用 string_view 后零分配。
     std::ranges::sort(out, [](const std::string& a, const std::string& b) {
         const std::size_t open_a = a.find_last_of('[');
         const std::size_t open_b = b.find_last_of('[');
-        const std::string base_a = open_a == std::string::npos ? a : a.substr(0, open_a);
-        const std::string base_b = open_b == std::string::npos ? b : b.substr(0, open_b);
+        const std::string_view base_a(a.data(),
+                                      open_a == std::string::npos ? a.size() : open_a);
+        const std::string_view base_b(b.data(),
+                                      open_b == std::string::npos ? b.size() : open_b);
         if (base_a != base_b) return base_a < base_b;
         if (open_a == std::string::npos || open_b == std::string::npos) return a < b;
-        return platform::DigitsToIntSaturating(a.substr(open_a + 1)) < platform::DigitsToIntSaturating(b.substr(open_b + 1));
+        return platform::DigitsToIntSaturating(std::string_view(a).substr(open_a + 1)) <
+               platform::DigitsToIntSaturating(std::string_view(b).substr(open_b + 1));
     });
     return out;
 }
@@ -3805,36 +3813,49 @@ std::string PatchTrigger(std::string_view cwc_text, const CaptureOptions::Trigge
     std::string text(cwc_text);
     if (!trigger.Any()) return text;
 
+    // 编译好的常量正则：`RE2 re(pattern)` 单次约 47 µs（见文件上方 ParseCwc 的实测注释），
+    // 而这里一次 capture 会调 set_attr 8 次左右。pattern 全是常量，没理由每次重编译。
+    // 只有内嵌用户名字（net_conds / buses）的两处仍需动态编译。
+    auto set_attr_const = [&text](const RE2& re, const std::string& value) {
+        if (!re.ok()) return;
+        (void)RE2::GlobalReplace(&text, re, value);
+    };
     const auto set_attr = [&text](const std::string& pattern, const std::string& value) {
         const RE2 re(pattern);
         if (!re.ok()) return;
         (void)RE2::GlobalReplace(&text, re, value);
     };
 
+    static const RE2 kPosition(R"((<trigger\b[^>]*?\bposition=")\d+("))");
+    static const RE2 kWindowNum(R"((<trigger\b[^>]*?\bwindow_num=")\d+("))");
+    static const RE2 kWindowDepth(R"((<trigger\b[^>]*?\bwindow_depth=")\d+("))");
+    static const RE2 kCondType(R"((<condition\b[^>]*?\btype=")[^"]*("))");
+    static const RE2 kCondCaptureType(R"((<condition\b[^>]*?\bcapture_type=")[^"]*("))");
+    static const RE2 kCondEnabled(R"((<condition\b[^>]*?\benabled=")[^"]*("))");
+    static const RE2 kBusOp(R"((<bus\b[^>]*?\bop=")[^"]*("))");
+    static const RE2 kBusCaptureOp(R"((<bus\b[^>]*?\bcapture_op=")[^"]*("))");
+
     if (trigger.position >= 0) {
-        set_attr(R"((<trigger\b[^>]*?\bposition=")\d+("))",
-                 "\\1" + std::to_string(trigger.position) + "\\2");
+        set_attr_const(kPosition, "\\1" + std::to_string(trigger.position) + "\\2");
     }
     if (trigger.window_num > 0) {
-        set_attr(R"((<trigger\b[^>]*?\bwindow_num=")\d+("))",
-                 "\\1" + std::to_string(trigger.window_num) + "\\2");
+        set_attr_const(kWindowNum, "\\1" + std::to_string(trigger.window_num) + "\\2");
     }
     if (trigger.window_depth > 0) {
-        set_attr(R"((<trigger\b[^>]*?\bwindow_depth=")\d+("))",
-                 "\\1" + std::to_string(trigger.window_depth) + "\\2");
+        set_attr_const(kWindowDepth, "\\1" + std::to_string(trigger.window_depth) + "\\2");
     }
     if (!trigger.type.empty()) {
-        set_attr(R"((<condition\b[^>]*?\btype=")[^"]*("))", "\\1" + trigger.type + "\\2");
-        set_attr(R"((<condition\b[^>]*?\bcapture_type=")[^"]*("))", "\\1" + trigger.type + "\\2");
+        set_attr_const(kCondType, "\\1" + trigger.type + "\\2");
+        set_attr_const(kCondCaptureType, "\\1" + trigger.type + "\\2");
     }
     if (trigger.enabled.has_value()) {
         const std::string value = *trigger.enabled ? "yes" : "no";
-        set_attr(R"((<condition\b[^>]*?\benabled=")[^"]*("))", "\\1" + value + "\\2");
+        set_attr_const(kCondEnabled, "\\1" + value + "\\2");
     }
     if (!trigger.bus_op.empty()) {
         // 实例里的 bus 带 `op=...`（顶层 watcher_nodes 那组没有，所以只会命中实例那组）
-        set_attr(R"((<bus\b[^>]*?\bop=")[^"]*("))", "\\1" + trigger.bus_op + "\\2");
-        set_attr(R"((<bus\b[^>]*?\bcapture_op=")[^"]*("))", "\\1" + trigger.bus_op + "\\2");
+        set_attr_const(kBusOp, "\\1" + trigger.bus_op + "\\2");
+        set_attr_const(kBusCaptureOp, "\\1" + trigger.bus_op + "\\2");
     }
     for (const auto& [net, cond] : trigger.net_conds) {
         if (net.empty() || cond.empty()) continue;

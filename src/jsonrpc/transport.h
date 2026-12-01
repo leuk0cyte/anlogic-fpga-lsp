@@ -101,7 +101,20 @@ public:
 // LSP: Content-Length: N\r\n(\r\n)(HEADER\r\n)* \r\n BODY(N)
 struct LspFramer {
     static constexpr TransportMode kMode = TransportMode::Lsp;
-    static constexpr bool kCompactJson = false;
+    // 是否用紧凑 JSON。
+    //
+    // 历史：这里曾经是 false —— 输出会走 `AddPythonStyleSpaces`，把紧凑串再逐字符
+    // 扫一遍、插入 `", "` / `": "`，目的是与 Python 参考实现的 wire 字节对齐。
+    //
+    // 2026-12-01 改成 true（= MCP 一直用的路径）：
+    //   * Python 兼容已放弃（见 doc/design/protocol-optimization.md 的 D4 风险说明）；
+    //   * 所有门禁都按**语义**比对，不比 wire 字节：对拍探针 json.dumps(sort_keys=True)
+    //     取 digest、e2e 用 json.loads、单测断言的是字段；
+    //   * 收益：LSP 模式的序列化省掉第二遍全串扫描 —— 实测该扫描占 Serialize 的
+    //     48–52%（32.7 MB 报告：224–236 ms 里有 110–121 ms）；大报告响应直接快一倍，
+    //     同时 wire 字节少约 7%（空白本就无语义）。
+    //   * 客户端是 JSON.parse，不受空白影响。
+    static constexpr bool kCompactJson = true;
 
     enum class Status { Body, EndOfStream, Malformed, TooLarge };
 

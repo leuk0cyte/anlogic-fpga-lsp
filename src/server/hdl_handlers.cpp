@@ -257,10 +257,15 @@ HandlerResult LspServer::HandleInlayHint(const Json& params) {
 // =============================================================================
 
 Json LspServer::FeatureCompletion(std::string_view path, int line, int character) {
-    // completion 要看"光标所在行"，所以必须有当前文本（缓冲区优先）
-    const std::optional<std::string> text = LoadText(std::string(path));
+    // completion 要看"光标所在行"，所以必须有当前文本（缓冲区优先）。
+    //
+    // ⚠ 用 LoadTextShared 而不是 LoadText：后者返回 std::optional<std::string>，
+    //   会把整份文档**值拷贝**一份。我们只需要 string_view 到函数结束，持有
+    //   shared_ptr 即可（semanticTokens / folding 早已这么做）。
+    //   代价从 O(文件大小) 的分配+拷贝降到一次引用计数。
+    const std::shared_ptr<const std::string> text = LoadTextShared(std::string(path));
     const std::string_view view =
-        text.has_value() ? std::string_view(*text) : std::string_view();
+        text != nullptr ? std::string_view(*text) : std::string_view();
 
     // .adc / .sdc：约束文档（B10）
     if (IsConstraintDocument(path)) {

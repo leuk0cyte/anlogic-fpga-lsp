@@ -12,7 +12,7 @@
 //
 //  用法：
 //      build\bin\perf_latency.exe --project %TEMP%\fpgalsp-perf\latency\scale200
-//      （工程由 tools/perf/latency/latency_driver.py 生成；也可以用 C:/work/CorpusAlpha）
+//      （工程由 tools/perf/latency/latency_driver.py 生成；也可以用 Y:\corpus_alpha）
 // =============================================================================
 #include <cstdio>
 #include <filesystem>
@@ -202,12 +202,14 @@ int main(int argc, char** argv) {
         {"moduleTree", [&] { return server::features::ModuleTree(index, project, false); }},
     };
 
-    std::printf("\n%-16s %12s %12s %10s %12s\n", "method", "feature_ms", "serialize_ms",
-                "payload", "feature%");
+    std::printf("\n%-16s %12s %12s %12s %10s %12s\n", "method", "feature_ms",
+                "serialize_ms", "ser_compact", "payload", "feature%");
     for (const Case& item : cases) {
         // 先跑一次拿到 payload 大小，之后两段分别计时。
         jsonrpc::Json value = item.build();
         const std::size_t payload = jsonrpc::Serialize(value, false).size();
+        // 紧凑序列化的字节数（= 现在 LSP/MCP 两条线的线上大小）。
+        const std::size_t payload_compact = jsonrpc::Serialize(value, true).size();
 
         auto st_feature = perf::Bench("feature:" + item.label, cli.iters, [&] {
             const jsonrpc::Json fresh = item.build();
@@ -217,12 +219,26 @@ int main(int argc, char** argv) {
             const std::string body = jsonrpc::Serialize(value, false);
             if (body.empty()) std::printf("empty\n");
         }, cli.warmup);
-        const double share = st_feature.P50() + st_serialize.P50() > 0
+        // 2026-12-01：LSP 也改成紧凑序列化（去掉 AddPythonStyleSpaces 的第二遍全串
+        // 扫描）。这一列是**线上真实成本**，上一列仅作历史对照。
+        auto st_serialize_compact =
+            perf::Bench("serialize_compact:" + item.label, cli.iters, [&] {
+                const std::string body = jsonrpc::Serialize(value, true);
+                if (body.empty()) std::printf("empty\n");
+            }, cli.warmup);
+        const double share = st_feature.P50() + st_serialize_compact.P50() > 0
                                  ? 100.0 * st_feature.P50() /
-                                       (st_feature.P50() + st_serialize.P50())
+                                       (st_feature.P50() + st_serialize_compact.P50())
                                  : 0.0;
-        std::printf("%-16s %12.3f %12.3f %10zu %11.1f%%\n", item.label.c_str(),
-                    st_feature.P50(), st_serialize.P50(), payload, share);
+        std::printf("%-16s %12.3f %12.3f %12.3f %10zu %11.1f%%\n", item.label.c_str(),
+                    st_feature.P50(), st_serialize.P50(), st_serialize_compact.P50(),
+                    payload, share);
+        std::printf("csv,payload_compact:%s,%zu,%zu\n", item.label.c_str(), payload,
+                    payload_compact);
+        std::printf("csv,serialize_compact:%s,%zu,%.4f,%.4f,%.4f,%.4f\n",
+                    item.label.c_str(), st_serialize_compact.N(),
+                    st_serialize_compact.P50(), st_serialize_compact.P95(),
+                    st_serialize_compact.Max(), st_serialize_compact.Mean());
         std::printf("csv,feature:%s,%zu,%.4f,%.4f,%.4f,%.4f\n", item.label.c_str(),
                     st_feature.N(), st_feature.P50(), st_feature.P95(), st_feature.Max(),
                     st_feature.Mean());

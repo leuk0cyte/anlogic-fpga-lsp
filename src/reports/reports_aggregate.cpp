@@ -1,7 +1,7 @@
 // =============================================================================
 //  src/reports/reports_aggregate.cpp —— fpgaLsp/reports 汇总
 // =============================================================================
-//  逐段对照 %PYREF%\fpgalsp\reports.py::collect（469-592 行）实现。
+//  逐段对照 Y:\fpga-lsp\fpgalsp\reports.py::collect（469-592 行）实现。
 // =============================================================================
 
 #include "reports/reports_aggregate.h"
@@ -511,28 +511,39 @@ std::vector<RunMetrics> ListRuns(const project::Project& project) {
             break;
         }
 
-        // 时序 summary：final_timing.rpt / *.timing
+        // 时序 summary（final_timing.rpt / *.timing）与面积（*.area）：
+        // 只枚举**一次**目录，按扩展名分流取各自第一个匹配。
+        //
+        // ⚠ 原实现对同一个 run 目录连开了 3 个 directory_iterator（时序一次、面积一次），
+        //   每次都是完整的 FindFirstFile/FindNextFile 序列。run 数一多就是成倍的 syscall。
+        std::string timing_path;
+        std::string area_path;
         for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
             if (ec) break;
             if (!entry.is_regular_file(ec)) continue;
-            if (!EndsWithAny(entry.path().filename().string(), {".rpt", ".timing"})) continue;
-            const TimingReport timing = ParseTiming(ReadWholeFile(entry.path().string()));
-            for (const auto& [key, value] : timing.summary) run.values[key] = value;
-            run.files.push_back(entry.path().string());
-            break;
+            const std::string filename = entry.path().filename().string();
+            if (timing_path.empty() && EndsWithAny(filename, {".rpt", ".timing"})) {
+                timing_path = entry.path().string();
+                continue;
+            }
+            if (area_path.empty() && EndsWithAny(filename, {".area"})) {
+                area_path = entry.path().string();
+            }
+            if (!timing_path.empty() && !area_path.empty()) break;
         }
 
-        // 面积：*.area（取 LUT/FF/BRAM 等计数）
-        for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
-            if (ec) break;
-            if (!entry.is_regular_file(ec)) continue;
-            if (!EndsWithAny(entry.path().filename().string(), {".area"})) continue;
-            const AreaReport area = ParseArea(ReadWholeFile(entry.path().string()));
+        if (!timing_path.empty()) {
+            const TimingReport timing = ParseTiming(ReadWholeFile(timing_path));
+            for (const auto& [key, value] : timing.summary) run.values[key] = value;
+            run.files.push_back(timing_path);
+        }
+
+        if (!area_path.empty()) {
+            const AreaReport area = ParseArea(ReadWholeFile(area_path));
             for (const auto& [key, value] : area.counts) {
                 run.values["area:" + key] = static_cast<double>(value);
             }
-            run.files.push_back(entry.path().string());
-            break;
+            run.files.push_back(area_path);
         }
 
         runs.push_back(std::move(run));

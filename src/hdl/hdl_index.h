@@ -1,7 +1,7 @@
 // =============================================================================
 //  src/hdl/hdl_index.h —— HDL 符号索引（Verible 词法 + hdl.py 的结构识别算法）
 // =============================================================================
-//  对应参考实现：%PYREF%\fpgalsp\hdl.py（1839 行，自研 tokenizer + 结构识别）
+//  对应参考实现：Y:\fpga-lsp\fpgalsp\hdl.py（1839 行，自研 tokenizer + 结构识别）
 //
 //  本实现的取舍（务必先读这段再改代码）：
 //
@@ -336,6 +336,12 @@ public:
 
     // 所有模块名（原始大小写，按首次出现顺序）
     [[nodiscard]] std::vector<std::string> ModuleNames() const;
+
+    // 同上，但**不拷贝**：返回内部 module_order_ 的引用（索引快照不可变，安全）。
+    // 热路径（completion / 语义高亮）用它避免每次请求复制全部模块名。
+    [[nodiscard]] const std::vector<std::string>& ModuleNamesRef() const {
+        return module_order_;
+    }
 
     [[nodiscard]] std::vector<const ModuleInfo*> ModulesOfFile(std::string_view path) const;
     [[nodiscard]] std::vector<const Instance*> InstancesOfFile(std::string_view path) const;

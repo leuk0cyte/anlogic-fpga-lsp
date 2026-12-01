@@ -207,6 +207,57 @@ std::string percent_decode(std::string_view in) {
 std::string normalize_path(std::string_view path) {
     if (path.empty()) return {};  // 对应 Python: if not path: return path
 
+    // ⚠ 词法快路径（热路径优化，2026-12-01）：
+    //   `normalize_path` 实测约 2.2 µs/次，而它在 moduleTree / documentSymbol /
+    //   completion 的**每个节点**上会被调用 2 次（一次 `HdlIndex::File` 的
+    //   IndexPathKey、一次 `path_to_uri`），单个 moduleTree 请求就有 35+ 节点
+    //   → 150 µs 里 65% 花在这里。
+    //
+    //   绝大多数调用点传入的**本来就已经是规范化形式**（索引里的路径是建索引时
+    //   规范化过的）。所以先做一趟 O(n) 廉价检查：只要满足
+    //     * 是绝对路径（盘符 + ':' 且 ':' 后是 '/'，或 UNC）
+    //     * 盘符已大写
+    //     * 全用 '/'（无 '\\'）
+    //     * 无冗余段（":/" 之后不出现 "//"、"/./"、"/../"，也不以 '/' 或 '.'/'..' 结尾）
+    //   就直接返回拷贝；否则退回原实现（collapse + uppercase_drive + 去尾分隔符）。
+    //   语义完全等价：这些条件成立时 collapse/uppercase_drive/去尾分隔符都是空操作。
+    if (!path.empty()) {
+        bool clean = true;
+        std::size_t i = 0;
+        // 1) 绝对路径判定：X:/ 或 UNC //
+        if (path.size() >= 3 && path[0] >= 'A' && path[0] <= 'Z' && path[1] == ':' &&
+            path[2] == '/') {
+            i = 3;
+        } else if (path.size() >= 2 && path[0] == '/' && path[1] == '/') {
+            i = 2;
+        } else {
+            clean = false;  // 相对路径 / 小写盘符 / 反斜杠盘符 → 走慢路径
+        }
+        // 2) 其余字符：不允许 '\\'，不允许 "//"、"/./"、"/../"，不允许尾 '/'
+        if (clean) {
+            const std::size_t n = path.size();
+            for (; i < n; ++i) {
+                const char c = path[i];
+                if (c == '\\') { clean = false; break; }
+                if (c != '/') continue;
+                // c == '/'
+                if (i + 1 >= n) { clean = false; break; }  // 尾部分隔符
+                const char next = path[i + 1];
+                if (next == '/') { clean = false; break; }             // "//"
+                if (next == '.') {                                     // "/." 或 "/.."
+                    if (i + 2 >= n) { clean = false; break; }          // 以 "/." 结尾
+                    const char after = path[i + 2];
+                    if (after == '/') { clean = false; break; }        // "/./"
+                    if (after == '.' && (i + 3 >= n || path[i + 3] == '/')) {
+                        clean = false;                                 // "/../" 或 "/.." 结尾
+                        break;
+                    }
+                }
+            }
+        }
+        if (clean) return std::string(path);
+    }
+
     std::string s(path);
 
     // Unix 风格绝对路径在 Windows 下仍然按原样处理
@@ -510,7 +561,7 @@ std::string state_dir(std::string_view project_or_base) {
     if (base.empty()) {
         // 极端环境（TEMP 不可用）：退到用户本地目录，**绝不回落到工程目录**。
         // 以前这里返回 `<project>/.fpgalsp`，等于给"工程里重新长出 .fpgalsp"留了后门
-        //（2026-11-22 审计的回归点）。现在宁可写到 %LOCALAPPDATA% / <user>。
+        //（2026-11-22 审计的回归点）。现在宁可写到 %LOCALAPPDATA% / %USERPROFILE%。
         for (const char* var : {"LOCALAPPDATA", "USERPROFILE", "HOME"}) {
             const char* value = std::getenv(var);
             if (value != nullptr && *value != '\0') {

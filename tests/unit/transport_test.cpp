@@ -328,7 +328,9 @@ TEST(TransportFactory, CreatesCorrectMode) {
     std::ostringstream out;
 
     auto lsp = MakeTransport(TransportMode::Lsp, in, out);
-    EXPECT_FALSE(lsp->compact_json());
+    // 2026-12-01：LSP 也改成紧凑序列化（省掉 AddPythonStyleSpaces 的第二遍全串扫描，
+    // 实测占 Serialize 的 48–52%）。wire 空白无语义，所有门禁都按 JSON 语义比对。
+    EXPECT_TRUE(lsp->compact_json());
 
     auto mcp = MakeTransport(TransportMode::Mcp, in, out);
     EXPECT_TRUE(mcp->compact_json());
