@@ -1,7 +1,7 @@
 // =============================================================================
 //  src/semantics/semantics.cpp —— 语义高亮 / 折叠 / token 统计的实现
 // =============================================================================
-//  对应参考实现：%PYREF%\fpgalsp\semantics.py（368 行）+ refs.py:code_mask
+//  对应参考实现：Y:\fpga-lsp\fpgalsp\semantics.py（368 行）+ refs.py:code_mask
 //
 //  流水线（顺序与 Python 完全一致，任何一步换顺序都会改变结果）：
 //    1. CodeMask(text)                     -> 每字节 1=代码 0=注释/字符串
@@ -459,16 +459,39 @@ LexResult LexVerible(std::string_view text) {
     LexResult result;
     if (text.empty()) return result;
     verilog::VerilogLexer lexer(text);
+    // 零宽 token 的位置（-1 = 上一个 token 不是零宽）。
+    //
+    // ⚠ 为什么需要"容忍一次"而不是直接 break（2026-12-01 修）：
+    //   Verible 对**空宏定义** `` `define FOO ``（没有任何值）会产出一个长度为 0 的
+    //   macro-body token。旧实现把"right <= left"一律当成词法错误并 `break`，
+    //   于是**整个文件后续的 Verible 词法流全部丢失** —— 语义高亮只剩索引/正则侧
+    //   的 class/property/keyword/number，operator/string 等全部消失。
+    //   真实案例：某企业内部工程的顶层 .v 文件（3426 行）第 70 行 `` `define DEBUG_MODE ``，
+    //   导致该文件 3426 行里只有 23% 的行有 token（对照文件 80%），用户看到"高亮不正常"。
+    //
+    //   零宽 token 本身是合法的，跳过它继续即可；但必须保留防死循环：如果词法在
+    //   **同一位置**连续两次给出零宽 token，说明真的卡住了，这时才 break。
+    int last_zero_width_at = -1;
     for (;;) {
         const verible::TokenInfo& token = lexer.DoNextToken();
         const int code = token.token_enum();
         if (code == 0) break;  // EOF
         const int left = token.left(text);
         const int right = token.right(text);
-        if (left < 0 || right <= left) {  // 位置不前进（词法错误）就退出，绝不空转
+        if (left < 0) {
             result.complete = false;
             break;
         }
+        if (right <= left) {
+            // 合法零宽 token（空宏体）跳过继续；同一位置再出现 = 词法卡死，退出。
+            if (left == last_zero_width_at) {
+                result.complete = false;
+                break;
+            }
+            last_zero_width_at = left;
+            continue;
+        }
+        last_zero_width_at = -1;
         const std::string_view name =
             verilog::verilog_symbol_name(static_cast<std::size_t>(code));
         const int type = TokenTypeFromSymbolName(name);

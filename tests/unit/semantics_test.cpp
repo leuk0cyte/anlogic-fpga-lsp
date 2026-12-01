@@ -43,6 +43,15 @@ const std::string kCorpusProject =
     std::string(FPGA_LSP_SOURCE_DIR) + "/tests/gate-corpus/corpus_alpha";
 const std::string kCorpusTop = kCorpusProject + "/src/top.v";
 
+// 公开仓库按合规要求**不附带**工程语料（tests/gate-corpus/<corpus>/）。
+// 依赖语料内容的用例在缺语料时应跳过而不是失败。私有 main 上有语料，行为不变。
+bool CorpusAvailable() {
+    static const bool available = [] {
+        std::ifstream stream(kCorpusTop, std::ios::binary);
+        return stream.good();
+    }();
+    return available;
+}
 std::string ReadFile(const std::string& path) {
     std::ifstream stream(path, std::ios::binary);
     if (!stream.good()) return {};
@@ -353,6 +362,34 @@ TEST(SemanticsTokens, Utf16ColumnsAfterEmoji) {
 // -----------------------------------------------------------------------------
 // 7. 空文档 / 无索引
 // -----------------------------------------------------------------------------
+// 回归：空宏定义（`` `define FOO `` 没有任何值）曾让整条 Verible 词法流中止。
+//
+// 真实案例：某企业内部工程的顶层 .v 文件（3426 行）第 70 行就是 `` `define DEBUG_MODE ``。
+// 旧实现把 Verible 给出的**零宽 token**（空宏体）当成词法错误直接 break，于是该文件
+// 之后所有 Verible token（operator / string / 大部分 property）全部丢失 ——
+// 实测 3426 行里只有 23% 的行有 token（operator 恒为 0），用户看到"语法高亮不正常"。
+//
+// 现在：容忍单个零宽 token 并继续；只在**同一位置**连续出现时才判定词法卡死退出。
+TEST(SemanticsTokens, EmptyMacroDoesNotAbortVeribleStream) {
+    HdlIndex index;
+    const std::string with_empty_macro =
+        "`define DEBUG_MODE\n"
+        "module m(input a, output b);\n"
+        "  wire x;\n"
+        "  assign x = a & b;\n"
+        "endmodule\n";
+    const std::vector<SemToken> tokens =
+        SemanticTokens(&index, "m.v", with_empty_macro);
+
+    // 空宏之后必须仍有 Verible 侧 token（'&' 与 '=' 都是 operator）。
+    int operators = 0;
+    for (const SemToken& token : tokens) {
+        if (token.type == fpgalsp::semantics::kOperator) ++operators;
+    }
+    EXPECT_GT(operators, 0)
+        << "空宏定义后 Verible 词法流不应中止（否则 operator token 全丢）";
+}
+
 TEST(SemanticsTokens, EmptyInputIsEmpty) {
     HdlIndex index;
     EXPECT_TRUE(SemanticTokens(&index, "empty.v", "").empty());
@@ -385,8 +422,11 @@ TEST(SemanticsEncode, DeltaEncoding) {
 // 9. 真实语料：与 Python 逐项对齐（A2 探针的数字）
 // -----------------------------------------------------------------------------
 TEST(SemanticsCorpus, RealTopModuleMatchesPython) {
+    if (!CorpusAvailable()) {
+        GTEST_SKIP() << "公开仓库不附带工程语料: " << kCorpusTop;
+    }
     const std::string text = ReadFile(kCorpusTop);
-    if (text.empty()) GTEST_SKIP() << "语料需自备，缺少 " << kCorpusTop;
+    ASSERT_FALSE(text.empty()) << "语料缺失: " << kCorpusTop;
     // ⚠ 必须用全工程索引：端口/例化模块的重分类要靠别的文件里的模块定义
     const HdlIndex index = ProjectIndex(kCorpusProject);
 
@@ -422,8 +462,11 @@ TEST(SemanticsCorpus, RealTopModuleMatchesPython) {
 }
 
 TEST(SemanticsCorpus, RealTopModuleFoldingMatchesPython) {
+    if (!CorpusAvailable()) {
+        GTEST_SKIP() << "公开仓库不附带工程语料: " << kCorpusTop;
+    }
     const std::string text = ReadFile(kCorpusTop);
-    if (text.empty()) GTEST_SKIP() << "语料需自备（设置 FPGA_LSP_TEST_PROJECT 指向自备工程）: " << kCorpusTop;
+    ASSERT_FALSE(text.empty());
     const std::vector<FoldingRange> ranges = FoldingRanges(text);
     // Python foldingRange 的 24 条区间，**连顺序一起**逐条对齐
     const std::vector<FoldingRange> expected = {
@@ -453,8 +496,11 @@ TEST(SemanticsCorpus, RealTopModuleFoldingMatchesPython) {
 // 10. 语料自检：真实工程副本与探针口径一致（CRLF 不影响结果）
 // -----------------------------------------------------------------------------
 TEST(SemanticsCorpus, CrlfTextProducesSameTokens) {
+    if (!CorpusAvailable()) {
+        GTEST_SKIP() << "公开仓库不附带工程语料: " << kCorpusTop;
+    }
     std::string text = ReadFile(kCorpusTop);
-    if (text.empty()) GTEST_SKIP() << "语料需自备（设置 FPGA_LSP_TEST_PROJECT 指向自备工程）: " << kCorpusTop;
+    ASSERT_FALSE(text.empty());
     std::string lf;
     lf.reserve(text.size());
     for (std::size_t i = 0; i < text.size(); ++i) {
