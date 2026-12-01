@@ -303,5 +303,8 @@ ctest -j 1                                  :: 想复现问题/看干净时序�
 并行之所以安全：`td.*` 与 5 条 e2e 都带 `RUN_SERIAL TRUE` + `RESOURCE_LOCK "td-process"`。
 详见上文「并行度：192 线程用在了哪里」。
 
+> `e2e.*` / `td.*` 需要**真实 TD 安装 + 真实 `.al` 工程**，跑法（含"隔离副本 + 改写 `.al` 的 `Path`"、
+> `%TEMP%` 不可写等坑）见 [e2e-testing.md](e2e-testing.md)。
+
 > ⚠ **不要一边构建一边跑 ctest**：构建会删除并重链 `build/bin/*.exe`，此时 ctest 会报
 > `***Not Run`（找不到可执行文件），看起来像用例失败，其实是构建在改文件。
