@@ -911,7 +911,12 @@ function activate(context) {
                 existingPythonPath: process.env.PYTHONPATH,
             });
             const choices = [
-                { label: 'Portable (.mcp.json / Claude, Cline)', value: buildPortableConfig(definition) },
+                // ⚠ 必须用 workspaceDefinition（--root/--td/--allow-flow/--allow-write +
+                //   便携 state 目录），不能用 `definition`：后者是 **attach 模式**
+                //   （`--mcp --attach-port <port>`，engine 在 LSP 进程里），
+                //   导出的配置既没有 allow-flow/allow-write，端口还是临时的，
+                //   外部客户端（Cline/Claude）连上去只会失败。
+                { label: 'Portable (.mcp.json / Claude, Cline)', value: buildPortableConfig(workspaceDefinition) },
                 { label: 'VS Code (.vscode/mcp.json)', value: buildVsCodeConfig(workspaceDefinition) },
             ];
             const picked = await vscode.window.showQuickPick(choices, {
@@ -955,7 +960,10 @@ function activate(context) {
                 existingPythonPath: process.env.PYTHONPATH,
             });
             const generated = choice.format === 'vscode'
-                ? buildVsCodeConfig(workspaceDefinition) : buildPortableConfig(definition);
+                ? buildVsCodeConfig(workspaceDefinition)
+                // 同上：portable 也必须用 workspaceDefinition（带 --allow-flow/--allow-write），
+                // 否则导出的 .mcp.json 会缺设置里的权限开关，且端口是 attach 临时端口。
+                : buildPortableConfig(workspaceDefinition);
             let mcpData = {};
             if (fs.existsSync(target)) {
                 try {

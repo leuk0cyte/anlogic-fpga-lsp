@@ -123,8 +123,29 @@ function buildWorkspaceMcpServerOptions(options) {
     };
 }
 
+/**
+ * 导出配置（`.mcp.json` / `.vscode/mcp.json`）**绝不能**来自 attach 模式定义。
+ *
+ * attach 模式（`--mcp --attach-port <port>`）只做 stdio <-> 本机 loopback 的字节泵，
+ * engine 活在当前 LSP 进程里。把它导出给外部客户端有两个致命问题：
+ *   1. 端口是本次会话的临时 port，客户端下次启动就失效；
+ *   2. 该分支**不携带** `--allow-flow` / `--allow-write` / `--td` / `--root`，
+ *      所以设置里的权限开关会静默丢失（0.36.6 的 portable 就是这个 bug）。
+ * 宁可显式报错，也不要写出一个"看起来装好了、实际不能用"的配置。
+ */
+function assertExportable(definition, format) {
+    const args = (definition && definition.args) || [];
+    if (args.includes('--attach-port')) {
+        throw new Error(
+            `refusing to export an attach-mode definition as ${format} MCP config ` +
+            '(it carries an ephemeral --attach-port and drops --allow-flow/--allow-write); ' +
+            'use buildWorkspaceMcpServerOptions() instead');
+    }
+}
+
 /** VS Code `.vscode/mcp.json` shape (`servers`). */
 function buildVsCodeConfig(definition) {
+    assertExportable(definition, 'VS Code');
     const server = {
         type: 'stdio',
         command: definition.command,
@@ -136,6 +157,7 @@ function buildVsCodeConfig(definition) {
 
 /** Portable `.mcp.json` / Claude-Cline shape (`mcpServers`). */
 function buildPortableConfig(definition) {
+    assertExportable(definition, 'portable');
     return {
         mcpServers: {
             [SERVER_NAME]: {
@@ -154,4 +176,5 @@ module.exports = {
     buildVsCodeConfig,
     buildWorkspaceMcpServerOptions,
     buildPortableConfig,
+    assertExportable,
 };

@@ -1040,6 +1040,65 @@ test('mcp config: builds stdio definition and portable/VS Code JSON', () => {
     ok(!vscode.servers['fpga-lsp'].args.join(' ').includes('Y:/corpus_alpha'));
 });
 
+// 回归：portable / VS Code 导出配置必须来自 workspace 定义（带 --allow-flow/--allow-write），
+// 不能来自 attach 模式定义（`--mcp --attach-port N`：临时端口，且不带权限开关）。
+//
+// 0.36.6 的 bug：`Install MCP configuration` 的 portable 分支传的是 buildMcpDefinition()
+// 的结果（attach 模式），于是用户在设置里打开了 mcp.allowFlow，导出的 .mcp.json 里根本没有它。
+test('mcp config: exported configs carry allow-flow/allow-write and never attach-port', () => {
+    const workspaceDefinition = mcpConfig.buildWorkspaceMcpServerOptions({
+        serverRoot: 'Y:/fpga_lsp',
+        nativeExe: 'Y:/fpga_lsp/server/bin/fpgalsp-native.exe',
+        tdPath: 'C:/Anlogic/TD',
+        allowFlow: true,
+        allowWrite: false,
+        version: '0.36.7',
+        existingPythonPath: '',
+    });
+
+    const portable = mcpConfig.buildPortableConfig(workspaceDefinition);
+    const portableArgs = portable.mcpServers['fpga-lsp'].args.join(' ');
+    includes(portableArgs, '--allow-flow', 'portable 配置带 allow-flow');
+    ok(!portableArgs.includes('--allow-write'),
+        'portable 配置不应带未开启的 allow-write');
+    ok(!portableArgs.includes('--attach-port'),
+        'portable 配置不能是 attach 模式（临时端口）');
+    includes(portableArgs, '${workspaceFolder}', 'portable 用 VS Code 变量而非绝对路径');
+    includes(portable.mcpServers['fpga-lsp'].env.FPGALSP_STATE_DIR, '${env:TEMP}',
+        'portable 的 state 目录在临时目录，不污染工程');
+
+    const vscodeConfig = mcpConfig.buildVsCodeConfig(workspaceDefinition);
+    const vscodeArgs = vscodeConfig.servers['fpga-lsp'].args.join(' ');
+    includes(vscodeArgs, '--allow-flow', 'VS Code 配置带 allow-flow');
+    ok(!vscodeArgs.includes('--attach-port'), 'VS Code 配置不能是 attach 模式');
+});
+
+test('mcp config: refuses to export an attach-mode definition', () => {
+    // attach 模式定义：`--mcp --attach-port <port>`（engine 在 LSP 进程里，端口是临时的）
+    const attachDefinition = mcpConfig.buildMcpServerOptions({
+        root: 'Y:/proj',
+        serverRoot: 'Y:/fpga_lsp',
+        nativeExe: 'Y:/fpga_lsp/server/bin/fpgalsp-native.exe',
+        attachPort: 45951,
+        existingPythonPath: '',
+    });
+    ok(attachDefinition.args.includes('--attach-port'), 'fixture 是 attach 定义');
+    let portableThrew = false;
+    try {
+        mcpConfig.buildPortableConfig(attachDefinition);
+    } catch (err) {
+        portableThrew = true;
+        includes(String(err.message), 'attach-mode', '错误信息说明原因');
+    }
+    ok(portableThrew, 'portable 导出必须拒绝 attach 定义');
+    let vscodeThrew = false;
+    try {
+        mcpConfig.buildVsCodeConfig(attachDefinition);
+    } catch (err) {
+        vscodeThrew = true;
+    }
+    ok(vscodeThrew, 'VS Code 导出同样必须拒绝 attach 定义');
+});
 test('snippets: contributes Verilog/SystemVerilog/VHDL/ADC/SDC snippet files', () => {
     const fs = require('fs');
     const path = require('path');
@@ -1983,7 +2042,7 @@ test('probe panel: renders the watcher state and groups signals by bus', () => {
             stale: false,
             missing_in_bit: [],
             extra_in_bit: [],
-            compiled_bit: 'Y:/demo/corpus_delta_Runs/phy_1/cw/compiled.bit',
+            compiled_bit: 'Y:/demo/corpus_alpha_Runs/phy_1/cw/compiled.bit',
             buses: [
                 { name: 'b[1:0]', clock: 'reg_init/clk', type: 'MARK_DEBUG_PROBE', enabled: true },
             ],
@@ -2608,11 +2667,11 @@ test('update project: success logs the project and .al', async () => {
 // succeeds anyway (the TD session cwd is the .al folder) but must tell the user, because the
 // recorded path is what the TD GUI would otherwise use.
 test('update project: success with a project Path warning logs and warns', async () => {
-    const warning = 'the .al records project Path="D:/old/CorpusBeta-H" but the project now lives at ' +
-        '"Y:/CorpusBeta-H"; relative source paths were resolved against the project folder';
+    const warning = 'the .al records project Path="D:/old/CorpusBeta" but the project now lives at ' +
+        '"Y:/CorpusBeta"; relative source paths were resolved against the project folder';
     const { deps, lines, errors, info, warnings } = fakeUpdateProjectDeps({
         ok: true,
-        al: 'Y:/CorpusBeta-H/CorpusBeta.al',
+        al: 'Y:/CorpusBeta/CorpusBeta.al',
         warning,
     });
     const outcome = await runUpdateProject(deps);
@@ -2622,7 +2681,7 @@ test('update project: success with a project Path warning logs and warns', async
     eq(info.length, 0, 'no "completed" info message when there is a warning');
     eq(warnings.length, 1, 'exactly one warning message');
     includes(warnings[0].message, 'Update Project completed with a warning:');
-    includes(warnings[0].message, 'Path="D:/old/CorpusBeta-H"');
+    includes(warnings[0].message, 'Path="D:/old/CorpusBeta"');
     includes(warnings[0].items.join(','), 'Show Logs');
     eq(lines.length, 2, 'ok line + warning line');
     includes(lines[0], '[updateProject] ok');
