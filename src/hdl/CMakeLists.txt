@@ -6,6 +6,7 @@
 # =============================================================================
 
 add_library(fpga_lsp_hdl STATIC
+    auto_exclude.cpp
     hdl_index.cpp
     primitives.cpp
 )

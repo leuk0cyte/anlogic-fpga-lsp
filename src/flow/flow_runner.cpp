@@ -40,6 +40,7 @@
 #include "flow/probe.h"
 #include "platform/encoding.h"
 #include "platform/never_throw.h"
+#include "hdl/auto_exclude.h"
 #include "reports/reports_aggregate.h"
 #include "td/td_device.h"
 #include "td/td_output.h"
@@ -1550,6 +1551,39 @@ struct FlowRunner::Impl {
         const std::string dir = Join(owner->options_.flow_root, run_id);
         SetRunDir(dir);
         if (owner->options_.write_run_logs) (void)MakeDirs(owner->project_.dir, dir);
+
+        // TD GUI 打开工程时会重新扫描模块引用关系并刷新 .al 里的 AutoExcluded 标记，
+        // 而 CLI 的 open_project 不做这件事：过期的 AutoExcluded="true" 会让 syn 的
+        // read_design 把实际被例化的模块当黑盒（HDL-8007 → PRJ-8806），flow 失败而
+        // 同一个工程 GUI 跑却成功（2026-12-16 Y:\corpus_zeta：sub_check）。
+        // 开跑前做同方向的刷新：只解除"模块能从 top 真实例化到达"的文件的排除。
+        try {
+            const std::string al_text = ReadTextFile(owner->project_.al_path);
+            if (!al_text.empty()) {
+                const hdl::AutoExcludeRefresh refreshed =
+                    hdl::RefreshStaleAutoExcluded(owner->project_, al_text);
+                if (refreshed.changed) {
+                    // 统一写服务（原子写 + 审计），不直接 std::ofstream。
+                    const bool written = WriteTextFile(owner->project_.dir,
+                                                       owner->project_.al_path,
+                                                       refreshed.new_al_text);
+                    if (written) {
+                        for (const std::string& rel : refreshed.unexcluded) {
+                            Emit("log", "auto-exclude refresh: un-excluded " + rel +
+                                            " (its module is reachable from top)");
+                        }
+                        Emit("progress", "project refreshed: " +
+                                              std::to_string(refreshed.unexcluded.size()) +
+                                              " file(s) no longer auto-excluded");
+                    } else {
+                        Emit("log", "auto-exclude refresh: cannot write " +
+                                        owner->project_.al_path);
+                    }
+                }
+            }
+        } catch (...) {
+            // 刷新只是修复过期标记：失败不阻断 flow（TD 的行为与之前一致）。
+        }
 
         // 同一个 FlowRunner 可以被反复 Start，而每次 Worker 都会新建一个 TD 会话 ——
         // 上一次 flow 里的 set_param 不继承到新会话，所以钩子状态必须清空重设。

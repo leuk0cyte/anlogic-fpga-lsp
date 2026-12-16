@@ -84,6 +84,8 @@ fpgalsp_add_unit_test(sdc fpga_lsp::constraints)
 #   只给这一个用例加 fpga_lsp::hdl —— 它传递依赖 Verible 解析链路（几十个静态库），
 #   放进公共依赖会让每个 unit target 的链接时间都变长。
 fpgalsp_add_unit_test(hdl_index fpga_lsp::hdl)
+# flow 启动前刷新过期 AutoExcluded（flow 失败而 GUI 成功：2026-12-16 corpus_zeta）
+fpgalsp_add_unit_test(auto_exclude fpga_lsp::hdl)
 
 # 阶段 5-β：MCP server（协议层 + 39 个工具表）
 #   mcp_server：版本协商 / tools/list 可见性 / required 校验 / isError 语义 / 截断

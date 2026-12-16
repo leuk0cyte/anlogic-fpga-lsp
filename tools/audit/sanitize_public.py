@@ -81,6 +81,9 @@ REPLACEMENTS = [
     (r"slave_sc", "corpus_delta"),
     (r"master_sc", "corpus_epsilon"),
     (r"whg_2l_3level", "corpus_delta"),
+    (r"MB263tmp", "corpus_zeta"),
+    (r"\bMB263\b", "CorpusZeta"),
+    (r"igbt_check", "sub_check"),
     (r"sixiangxian", "demo_project"),
     (r"leukocyte", "author"),
     (r"WORKSTATION-YH", "BUILD-HOST"),
@@ -89,7 +92,8 @@ REPLACEMENTS = [
 
 # 校验：命中即视为未净化（裸 "Anlogic" 是产品名，不算泄漏）
 CHECK_PATTERNS = [
-    r"MB252", r"mb252", r"MB210", r"mb210", r"MB293", r"MB271", r"mb271",
+    r"MB252", r"mb252", r"MB210", r"mb210", r"MB293", r"MB271", r"mb271", r"MB263",
+    r"igbt_check",
     r"slave_sc", r"master_sc", r"whg_2l", r"sixiangxian", r"Anlogic_WHG",
     r"PCS_src", r"leukocyte", r"WORKSTATION",
     r"Y:\\sic", r"Y:/sic", r"D:/fpga",

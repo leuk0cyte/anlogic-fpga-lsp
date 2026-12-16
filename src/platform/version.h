@@ -14,6 +14,6 @@
 
 namespace fpgalsp::platform {
 
-inline constexpr const char* kServerVersion = "0.36.8";
+inline constexpr const char* kServerVersion = "0.36.9";
 
 }  // namespace fpgalsp::platform

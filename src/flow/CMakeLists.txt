@@ -1,7 +1,7 @@
 # =============================================================================
 #  src/flow/ —— Flow 引擎（一键综合/布线）+ BitWizard 烧录 + 策略对比
 # =============================================================================
-#  对应参考实现：%PYREF%\fpgalsp\flow.py / strategy.py / program.py
+#  对应参考实现：Y:\fpga-lsp\fpgalsp\flow.py / strategy.py / program.py
 #
 #  约定：
 #   * 不抛异常：所有失败都体现在返回的 JSON / FlowState.error 里
@@ -36,6 +36,8 @@ target_link_libraries(fpga_lsp_flow PUBLIC
     fpga_lsp::reports
     # 独立 TD 会话 / import_device / 输出判定
     fpga_lsp::td
+    # hdl::RefreshStaleAutoExcluded：flow 启动前按模块可达性刷新 .al 的 AutoExcluded
+    fpga_lsp::hdl
     re2::re2
 )
 
