@@ -327,6 +327,28 @@ FormatResult FormatText(std::string_view text, std::string_view filename,
         text, filename, style, formatted, lines_to_format, control);
 
     if (!status.ok()) {
+        // 部分格式化：Verible 在 ResourceExhausted 时仍把"已经格式化好的部分 + 未搜完
+        // 分区的近似换行"写进了 formatted（见 formatter.cc: FormatVerilog 在
+        // kResourceExhausted 时继续 Emit，再返回非 ok 状态）。
+        //
+        // 为什么接受它：`assign { eq127, eq126, ... }` 这种上百元素的拼接会让换行
+        // 搜索耗尽 max_search_states（实测 100k 不够，调到 3M 仍不够）。官方 CLI 此时
+        // 回退输出原文 → 编辑器"格式化文档"毫无变化（用户看到的就是"右键格式化没反应"）。
+        // 接受部分结果 = 文件其余部分照常格式化，只有超大分区保持近似换行；
+        // 若源文本只有这一处问题，表现就是"能格式化了"。
+        //
+        // 只对这个状态放行：解析错误（InvalidArgument）、收敛失败（DataLoss）等仍然失败，
+        // 不能把"输入有语法错误"当成格式化成功。
+        if (status.code() == absl::StatusCode::kResourceExhausted) {
+            std::string partial_text = formatted.str();
+            if (!partial_text.empty()) {
+                result.ok = true;
+                result.partial = true;
+                result.text = std::move(partial_text);
+                result.error = std::string(status.message());
+                return result;
+            }
+        }
         // 失败时保留原文（与官方 --failsafe_success 的"原文永不丢失"一致），
         // 但**明确告知调用方失败**，不要伪装成"已格式化"。
         result.ok = false;

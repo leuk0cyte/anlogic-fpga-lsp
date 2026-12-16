@@ -69,6 +69,17 @@ struct FormatResult {
     bool ok = false;
     std::string text;    // ok=true 时是格式化结果；ok=false 时为原文
     std::string error;   // ok=false 时是失败原因（Verible 的 status message / 非法 flag）
+    // ok=true 但只是**部分格式化**（Verible 返回 ResourceExhausted：某些 token
+    // 分区在 max_search_states 内没搜完，换行可能不是最优）。
+    //
+    // 为什么要接受它（2026-12-16）：`assign { eq127, eq126, ... }` 这种上百个元素的
+    // 拼接，Verible 的换行搜索会耗尽 100k 状态（实测调到 3M 仍不够），返回
+    // ResourceExhausted。官方 CLI 此时回退输出原文 → 编辑器的"格式化文档"无任何变化，
+    // 用户看到的就是"右键格式化没反应"。
+    // 但 `FormatVerilog()` 在 ResourceExhausted 时**已经把部分格式化结果写出来了**
+    // （formatter.cc: 允许继续 Emit 后再返回非 ok 状态）——其余分区都是格式化好的，
+    // 只有那个超大分区保持近似换行。接受它比"整份文件放弃格式化"有用得多。
+    bool partial = false;
     // 无法识别的 style flag（例如 Verible 升级后改名）。**不致命**：
     // 旧插件是把它交给 verible CLI 由 CLI 报错退出，服务端里那样做会让"一个拼错的
     // 参数 = 整个格式化不可用"，所以这里降级为"忽略 + 由调用方记日志"。

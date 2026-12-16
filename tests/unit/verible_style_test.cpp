@@ -14,6 +14,7 @@
 // =============================================================================
 
 #include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <string>
 #include <vector>
@@ -112,7 +113,6 @@ TEST(VeribleStyle, PluginDefaultsMirrorServerDefaults) {
     const std::string path =
         std::string(FPGA_LSP_SOURCE_DIR) + "/vscode-extension/package.json";
     std::ifstream stream(path, std::ios::binary);
-    if (!stream.good()) GTEST_SKIP() << "fixture/corpus missing (release tree)";
     ASSERT_TRUE(stream.good()) << "读不到插件清单：" << path;
 
     nlohmann::json manifest;
@@ -321,4 +321,83 @@ TEST(VeribleSettings, StyleArgsAreForwarded) {
     const FormatResult formatted = FormatText(kNested, "m.v", options);
     ASSERT_TRUE(formatted.ok) << formatted.error;
     EXPECT_TRUE(Has(formatted.text, "\n    always @(posedge clk) begin")) << formatted.text;
+}
+
+
+// 回归（2026-12-16）：Verible 换行搜索耗尽（ResourceExhausted）时曾让**整份文件**放弃
+// 格式化 —— LSP 返回空编辑，VS Code 里就是"右键格式化没反应"。
+//
+// 真实案例：某工程的 lpm_decode.v 里
+//     assign { eq127, eq126, ..., eq0 } = enable ? tmp : 0;
+// 128 路拼接让换行搜索耗尽 max_search_states（100k 不够；实测调到 3M 仍不够）。
+// Verible 此时会返回 ResourceExhausted，但**已经把部分格式化结果写出来了**
+// （formatter.cc: 允许继续 Emit 再返回非 ok 状态）。
+//
+// 现在：接受这份部分结果（ok=true + partial=true），文件其余分区照常格式化；
+// 只有那个超大分区保留近似换行。下面用同形状的合成输入钉住行为。
+TEST(VeribleStyle, PartialResultAcceptedWhenSearchLimitExhausted) {
+    constexpr int kWidth = 128;
+    std::string src = "module lpm_decode(\n\tinput enable,\n\tinput [6:0] data,\n\toutput ";
+    for (int i = 0; i < kWidth; ++i) {
+        if (i) src += ", ";
+        src += "eq" + std::to_string(i);
+    }
+    src += "\n);\nassign {\n";
+    for (int i = kWidth - 1; i >= 0; --i) {
+        src += "        eq" + std::to_string(i) + (i ? ",\n" : "\n");
+    }
+    src += "} = enable ? tmp : 0;\nendmodule\n";
+
+    // "eq1" 是 "eq127" 的子串 —— 名字后不能紧跟数字才算一次出现。
+    const auto is_boundary = [](const std::string& text, std::size_t pos, std::size_t len) {
+        const std::size_t end = pos + len;
+        return end >= text.size() || !std::isdigit(static_cast<unsigned char>(text[end]));
+    };
+    const auto count_name = [&is_boundary](const std::string& text, const std::string& name) {
+        int count = 0;
+        for (std::size_t pos = text.find(name); pos != std::string::npos;
+             pos = text.find(name, pos + 1)) {
+            if (is_boundary(text, pos, name.size())) ++count;
+        }
+        return count;
+    };
+    const auto find_name = [&is_boundary](const std::string& text,
+                                          const std::string& name) -> std::size_t {
+        for (std::size_t pos = text.find(name); pos != std::string::npos;
+             pos = text.find(name, pos + 1)) {
+            if (is_boundary(text, pos, name.size())) return pos;
+        }
+        return std::string::npos;
+    };
+
+    const FormatResult formatted = FormatText(src, "lpm_decode.v");
+    ASSERT_TRUE(formatted.ok) << "搜索耗尽不应让整份文件放弃格式化";
+    EXPECT_TRUE(formatted.partial) << "应标记为部分格式化";
+    EXPECT_NE(formatted.text, src) << "应产生格式化改动（缩进/换行被整理）";
+    EXPECT_FALSE(formatted.error.empty()) << "保留 Verible 的原始 status message 供日志";
+
+    // token 完整性：128 个 eq 名各恰好出现一次，且相对顺序不变。
+    // 只看 assign { ... } = enable 这一段 —— 端口列表里每个名字也会出现一次。
+    const std::size_t block_begin = formatted.text.find("assign {");
+    const std::size_t block_end =
+        block_begin == std::string::npos ? std::string::npos
+                                         : formatted.text.find("= enable", block_begin);
+    ASSERT_NE(block_begin, std::string::npos);
+    ASSERT_NE(block_end, std::string::npos);
+    const std::string block = formatted.text.substr(block_begin, block_end - block_begin);
+
+    std::size_t previous = 0;
+    for (int i = kWidth - 1; i >= 0; --i) {
+        const std::string name = "eq" + std::to_string(i);
+        EXPECT_EQ(count_name(block, name), 1) << name;
+        const std::size_t pos = find_name(block, name);
+        EXPECT_GE(pos, previous) << name << " 顺序被打乱";
+        previous = pos;
+    }
+
+    // 幂等：对部分格式化结果再格式化一次，文本不再变化
+    // （否则用户每次保存都会被改一点点）。
+    const FormatResult again = FormatText(formatted.text, "lpm_decode.v");
+    ASSERT_TRUE(again.ok);
+    EXPECT_EQ(again.text, formatted.text) << "部分格式化结果应稳定";
 }

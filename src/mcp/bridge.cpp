@@ -2480,7 +2480,7 @@ Json Bridge::ProjectReports(const Json& arguments) {
     //
     // 第七轮（P3-A 实测）：这里原来硬编码 kAll —— `section=artifacts` 只要 747 B 输出，
     // 却要付 **19.89 ms / 240 KB 读 / 69 ops**（8 个 section 的读操作完全一样）；
-    // CorpusBeta-H 上 `all` 冷 73.95 ms / 1.01 MB。现在把**明确的分节**映射成 mask：
+    // CorpusBeta 上 `all` 冷 73.95 ms / 1.01 MB。现在把**明确的分节**映射成 mask：
     //   * 结果头部总会带 files / runs（SummarizeReports 无条件读），所以这两段一起取；
     //   * "summary"/"all"/未知名字保持 kAll —— summary 需要 qor/timing/area/flow 四段
     //     的摘要，收窄会改变输出形状（宁可慢也不能少字段）。
@@ -5113,6 +5113,7 @@ Json Bridge::FormatTool(const Json& arguments) {
         out["ok"] = true;
         out["edits"] = std::move(edits);
         out["changed"] = !out["edits"].empty();
+        if (formatted.partial) out["partial"] = true;  // Verible 搜索上限：部分格式化
         return out;
     }
 
@@ -5124,6 +5125,7 @@ Json Bridge::FormatTool(const Json& arguments) {
     out["ok"] = true;
     out["text"] = formatted_text;
     out["changed"] = formatted_text != source;
+    if (formatted.partial) out["partial"] = true;  // Verible 搜索上限：部分格式化
     return out;
 }
 
